@@ -13,6 +13,16 @@ they exist. Nothing here was checked on a physical phone or a live home server.
 Minimum client code stays 10: core sync remains compatible with older apps, and
 0.12.0 servers recommend code 31.
 
+The operator explicitly authorized retirement of the unavailable old public
+signing key and generated the replacement on their own host. The new public
+certificate is `7ec150432a3be92c0f41693c5afd5231dafd9a16bb14cdb69119b6c73eca7c29`.
+Original local compatibility keys are retained. The guarded source-upgrade
+exception and default refusal/legacy retention passed 29 Python upgrade tests,
+13 APK artifact tests and the version checks in
+[the isolated GitHub Actions run](https://github.com/argentumseven/field-notes/actions/runs/47575930758).
+These are fixture-based checks, not an actual signed APK build, live server
+upgrade or physical-phone result.
+
 What changed:
 - **Widget sync.**
   - A widget's sync button records the request first and every widget footer
