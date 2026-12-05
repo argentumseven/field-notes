@@ -16,6 +16,19 @@ internal fun widgetProblem(context:Context):Boolean {
     val app=context.applicationContext as FieldNotesApplication
     return app.model.state.value.clockWarning!=null || app.model.state.value.problem!=null || app.deliveryError.value!=null || app.deliveryPersistenceError.value!=null || app.updates.state.value.problem
 }
+/** Footer text shared by every widget: the live refresh state first, then a
+ * short hint when an actual delivery issue needs the app. */
+internal fun widgetFooterLabel(context:Context,show:Boolean,cache:Cache,unlocked:Boolean,authenticated:Boolean):String {
+    val app=context.applicationContext as FieldNotesApplication
+    val now=kotlinx.datetime.Clock.System.now().epochSeconds
+    val refresh=WidgetSync.status(context)
+    val label=widgetSyncLabel(app.model.state.value,now,refresh)
+    return when {
+        !show->widgetHiddenLabel(cache,unlocked,authenticated)+" · "+label
+        !refresh.running(now)&&widgetProblem(context)->"$label · open app for a notice"
+        else->label
+    }
+}
 internal fun widgetHiddenLabel(cache:Cache,unlocked:Boolean,authenticated:Boolean)=when {
     !authenticated||cache.token==null||cache.snapshot==null->"Open Field Notes to sign in"
     !unlocked&&!cache.preferences.widgetOnLockScreen->"Unlock phone to show schedule"

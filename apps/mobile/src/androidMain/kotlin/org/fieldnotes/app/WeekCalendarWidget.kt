@@ -56,8 +56,7 @@ class WeekCalendarWidget:CalendarWidget() {
                 if(interactive)row.setOnClickPendingIntent(R.id.week_day,CalendarWidget.open(context,day))
                 root.addView(R.id.week_days,row)
             }
-            val state=(context.applicationContext as FieldNotesApplication).model.state.value
-            root.setTextViewText(R.id.calendar_refresh,when{!reveal->widgetHiddenLabel(cache,unlocked,authenticated)+" · "+widgetSyncLabel(state,Clock.System.now().epochSeconds);widgetProblem(context)->"Sync now · needs attention";else->widgetSyncLabel(state,Clock.System.now().epochSeconds)})
+            root.setTextViewText(R.id.calendar_refresh,widgetFooterLabel(context,reveal,cache,unlocked,authenticated))
             if(interactive) {
                 for((control,delta) in listOf(R.id.calendar_previous to -1,R.id.calendar_next to 1,R.id.calendar_today to 0)) {
                     val move=Intent(context,WeekCalendarWidget::class.java).setAction(CalendarWidget.WEEK_MOVE).setData(Uri.parse("fieldnotes-widget://week/$id/$delta")).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("delta",delta)

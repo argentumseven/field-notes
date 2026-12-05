@@ -42,9 +42,10 @@ class Workspace(
                 check(loaded.config==null && loaded.enrollment==null && loaded.snapshot==null && loaded.history==null && loaded.recoveryPending==null && loaded.outbox.isEmpty() && loaded.drafts.isEmpty() && loaded.conflicts.isEmpty()) { "Saved phone identity is missing. Original records are preserved; recover the identity or use Android app settings." }
                 val keys = transport.keys(); update { it.copy(keys = keys) }
             }
-            var networkError:String?=null
-            cache.config?.takeUnless { loaded.preferences.connectionPaused }?.let { try { transport.configure(it);prepared=true } catch(e:Exception){if(e is CancellationException)throw e;networkError="Private connection unavailable; cached work and reminders remain available."} }
-            _state.update { it.copy(ready = true, needsLogin = cache.token == null, error = networkError) }
+            // Opening the private peer resolves the trusted DDNS endpoint and can
+            // wait on DNS. Widgets, alarms and the UI only need the decrypted
+            // cache, so the transport is prepared lazily by the first exchange.
+            _state.update { it.copy(ready = true, needsLogin = cache.token == null) }
         } catch (e: Exception) {
             _state.update { it.copy(error = e.message ?: "The encrypted local vault is unavailable.") }
         }
@@ -537,11 +538,25 @@ class Workspace(
         return fresh
     }
 
-    suspend fun sync() = syncNow(waitForConnection=false)
-    private suspend fun syncNow(waitForConnection:Boolean) {
-        if (waitForConnection) connection.lock() else if (!connection.tryLock()) return
-        if (cache.config == null || cache.token == null || !_state.value.ready) { connection.unlock(); return }
+    suspend fun sync() { syncNow(waitForConnection=false) }
+    /** A user-requested refresh waits behind overlapping connection work and
+     * reports what actually happened, so a widget can show the real result. */
+    suspend fun syncAndReport():String {
+        val completed=syncNow(waitForConnection=true)
+        val after=state.value
+        return when {
+            after.connectionPaused->"paused"
+            after.needsLogin||after.cache.token==null->"login"
+            after.cache.compatibility?.blocked==true->"blocked"
+            completed->"ok"
+            else->"offline"
+        }
+    }
+    private suspend fun syncNow(waitForConnection:Boolean):Boolean {
+        if (waitForConnection) connection.lock() else if (!connection.tryLock()) return false
+        if (cache.config == null || cache.token == null || !_state.value.ready) { connection.unlock(); return false }
         _state.update { it.copy(syncing = true) }
+        var completed=false
         try {
             if(cache.compatibility==null || Clock.System.now().epochSeconds-cache.compatibility!!.checkedAt>3600)inspectCompatibility()
             check(cache.compatibility?.blocked!=true) { cache.compatibility!!.message }
@@ -591,9 +606,11 @@ class Workspace(
             val final = SyncJson.decodeFromJsonElement<Snapshot>(request("/api/snapshot"))
             update { it.copy(snapshot = final,lastSyncedAt=Clock.System.now().epochSeconds,lastContactAt=Clock.System.now().epochSeconds,lastSyncProblem="",recoveryNotice="") }
             _state.update { it.copy(online = true, error = null,problem=null,contactAt=Clock.System.now().epochSeconds,refreshPending=false) }
+            completed=true
         } catch (e: Exception) {
             report(e); _state.update { it.copy(online = false) };runCatching{update { it.copy(lastSyncProblem=(e.message ?: "Sync failed").take(600)) }}
         } finally { _state.update { it.copy(syncing = false) }; connection.unlock() }
+        return completed
     }
     /** Cheap background checks keep the private connection alive without
      * downloading and re-encrypting an unchanged workspace every few seconds. */

@@ -20,7 +20,13 @@ class UpcomingWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) { updateAsync(context) }
     private fun updateAsync(context:Context) {
         val pending=goAsync();val app=context.applicationContext as FieldNotesApplication
-        app.scope.launch(Dispatchers.IO){try{withTimeout(8_000){app.initialized.await()};WidgetVisibility.transition(context);refresh(context)}finally{pending.finish()}}
+        app.scope.launch(Dispatchers.IO){
+            try{
+                // Launcher updates render from the encrypted cache only; they never start network work.
+                if(withTimeoutOrNull(8_000){app.initialized.await();true}==true){WidgetVisibility.transition(context);refresh(context)}
+                else app.initialized.invokeOnCompletion{app.scope.launch(Dispatchers.IO){runCatching{refresh(context)}}}
+            }finally{pending.finish()}
+        }
     }
     companion object {
         fun refresh(context: Context) {
@@ -66,7 +72,7 @@ class UpcomingWidget : AppWidgetProvider() {
                 view.setTextViewText(R.id.widget_tasks,content)
                 view.setInt(R.id.widget_tasks,"setMaxLines",rows*3)
             } else view.setTextViewText(R.id.widget_tasks,widgetHiddenLabel(cache,unlocked,authenticated)+"\nWidget visibility is independent of the optional app lock.")
-            view.setTextViewText(R.id.widget_footer,when{!show->widgetHiddenLabel(cache,unlocked,authenticated)+" · "+widgetSyncLabel((context.applicationContext as FieldNotesApplication).model.state.value,now.epochSeconds);widgetProblem(context)->"Sync now · needs attention";else->"Cached locally · tap here to refresh"})
+            view.setTextViewText(R.id.widget_footer,widgetFooterLabel(context,show,cache,unlocked,authenticated))
             view.setOnClickPendingIntent(R.id.widget_footer,widgetRefreshIntent(context,cache,authenticated))
             return view
         }
@@ -80,34 +86,54 @@ class UpcomingWidget : AppWidgetProvider() {
 class WidgetRefreshReceiver:BroadcastReceiver(){
     override fun onReceive(context:Context,intent:Intent){
         val pending=goAsync();val app=context.applicationContext as FieldNotesApplication
-        app.scope.launch(kotlinx.coroutines.Dispatchers.IO){
-            try{WidgetRefreshWorker.enqueue(context,false)}
-            catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(_:Exception){app.deliveryError.value="The widget refresh could not be scheduled. Open Field Notes; cached work is kept."}
+        app.scope.launch(Dispatchers.IO){
+            try{
+                // Record the tap and redraw from the cache first, so the footer
+                // says Syncing… before any network work starts.
+                WidgetSync.begin(context)
+                if(withTimeoutOrNull(4_000){app.initialized.await();true}==true)WidgetSync.renderAll(context)
+                WidgetRefreshWorker.enqueue(context)
+            }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){WidgetSync.finish(context,"offline");runCatching{WidgetSync.renderAll(context)}}
             finally{pending.finish()}
         }
     }
 }
+/** One user-requested refresh. Its result is shown on the widget; it never
+ * raises an app-wide delivery notification and never retries on its own. */
 class WidgetRefreshWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
+    override suspend fun getForegroundInfo():ForegroundInfo {
+        // Used only when Android runs expedited work as a short foreground job (API < 31).
+        Alerts.connectionChannel(applicationContext)
+        return ForegroundInfo(93,androidx.core.app.NotificationCompat.Builder(applicationContext,Alerts.CONNECTION).setSmallIcon(R.drawable.ic_field_notes)
+            .setContentTitle("Field Notes").setContentText("Syncing widget with home…").setOngoing(true).setSilent(true)
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_SECRET).build())
+    }
     override suspend fun doWork():Result {
         val app=applicationContext as FieldNotesApplication
-        if(withTimeoutOrNull(30_000){app.initialized.await();true}!=true||!app.model.state.value.ready){app.deliveryError.value=STORAGE_WAIT;return Result.retry()}
-        val state=app.model.state.value
-        var retry=false
-        if(!state.needsLogin&&!state.connectionPaused&&(!inputData.getBoolean("automatic",false)||backgroundUpdateMode(state.cache.preferences)!="manual")){
-            if(withTimeoutOrNull(30_000){app.model.sync();true}!=true){app.deliveryError.value=SYNC_TIMEOUT;return Result.retry()}
-            val after=app.model.state.value
-            if(after.online){app.deliveryError.compareAndSet(SYNC_TIMEOUT,null);app.deliveryError.compareAndSet(STORAGE_WAIT,null)}
-            retry=!after.online&&!after.needsLogin&&!after.connectionPaused&&after.cache.compatibility?.blocked!=true
-        }
-        PlannerWidget.refresh(applicationContext);UpcomingWidget.refresh(applicationContext);CalendarWidget.refresh(applicationContext)
-        return if(retry)Result.retry()else Result.success()
+        val outcome=try {
+            if(withTimeoutOrNull(20_000){app.initialized.await();true}!=true||!app.model.state.value.ready)"timeout"
+            else {
+                val state=app.model.state.value
+                when {
+                    state.connectionPaused->"paused"
+                    state.needsLogin||state.cache.token==null->"login"
+                    else->withTimeoutOrNull(45_000){app.model.syncAndReport()} ?: "timeout"
+                }
+            }
+        } catch(e:CancellationException){throw e} catch(_:Exception){"offline"}
+        WidgetSync.finish(applicationContext,outcome)
+        withTimeoutOrNull(10_000){WidgetSync.renderAll(applicationContext).join()}
+        return Result.success()
     }
     companion object {
-        private const val STORAGE_WAIT="Widget sync is waiting for app storage. Open Field Notes; saved work is kept."
-        private const val SYNC_TIMEOUT="Widget sync timed out. Tap to retry; saved work and pending edits are kept."
-        fun enqueue(context:Context,automatic:Boolean) {
-            WorkManager.getInstance(context).enqueueUniqueWork(if(automatic)"field-notes-widget-auto-refresh" else "field-notes-widget-refresh",if(automatic)ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setInputData(workDataOf("automatic" to automatic)).build())
+        /** [automatic] is retained for source compatibility; widgets no longer
+         * start network work on their own. Background mode keeps them current. */
+        @Suppress("UNUSED_PARAMETER")
+        fun enqueue(context:Context,automatic:Boolean=false) {
+            WorkManager.getInstance(context).enqueueUniqueWork("field-notes-widget-refresh",ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build())
         }
     }
 }

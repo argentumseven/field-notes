@@ -19,7 +19,12 @@ class PlannerWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         val app = context.applicationContext as FieldNotesApplication
-        app.scope.launch(Dispatchers.IO) { try { withTimeout(8_000) { app.initialized.await() }; WidgetVisibility.transition(context);refresh(context) } finally { pending.finish() } }
+        app.scope.launch(Dispatchers.IO) {
+            try {
+                if(withTimeoutOrNull(8_000){app.initialized.await();true}==true){WidgetVisibility.transition(context);refresh(context)}
+                else app.initialized.invokeOnCompletion{app.scope.launch(Dispatchers.IO){runCatching{refresh(context)}}}
+            } finally { pending.finish() }
+        }
     }
     companion object {
         fun refresh(context: Context) {
@@ -44,14 +49,11 @@ class PlannerWidget : AppWidgetProvider() {
                 val tasks = focusTasks(cache, today, now.epochSeconds).take(4)
                 view.setTextViewText(R.id.widget_title, "Focus · ${tasks.size} next")
                 view.setTextViewText(R.id.widget_tasks, tasks.joinToString("\n\n") { "${priorityName(it.first.record.data.number("priority", 3).toInt())} · ${it.first.record.data.text("title").take(120)}" }.ifBlank { "No available tasks" })
-                view.setTextViewText(R.id.widget_footer, if(widgetProblem(context))"Sync now · needs attention" else "Cached locally · tap to sync")
-                if(widgetProblem(context))view.setOnClickPendingIntent(R.id.widget_footer,widgetSettings(context))
             } else {
                 view.setTextViewText(R.id.widget_title, "Focus")
                 view.setTextViewText(R.id.widget_tasks, widgetHiddenLabel(cache,unlocked,authenticated))
-                view.setTextViewText(R.id.widget_footer, "Cached locally · tap to sync")
-                view.setOnClickPendingIntent(R.id.widget_footer,widgetSettings(context))
             }
+            view.setTextViewText(R.id.widget_footer, widgetFooterLabel(context,show,cache,unlocked,authenticated))
             view.setOnClickPendingIntent(R.id.widget_footer,widgetRefreshIntent(context,cache,authenticated))
             return view
         }

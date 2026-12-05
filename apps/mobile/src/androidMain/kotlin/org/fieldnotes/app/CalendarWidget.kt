@@ -21,7 +21,7 @@ import org.fieldnotes.domain.*
 
 /** A real month grid hosted by the launcher, independent of the Upcoming agenda. */
 open class CalendarWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { updateAsync(context,true) }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { updateAsync(context) }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) { updateAsync(context) }
     override fun onDeleted(context: Context, ids: IntArray) {
         context.getSharedPreferences(PREFS,0).edit().apply { ids.forEach { remove("month-$it");remove("week-$it") } }.apply()
@@ -42,29 +42,21 @@ open class CalendarWidget : AppWidgetProvider() {
             updateAsync(context)
         } else if(intent.action == TICK) updateAsync(context)
     }
-    private fun updateAsync(context:Context,automaticSync:Boolean=false) {
+    /** Launcher updates render from the encrypted cache. They never start network
+     * work and never raise app-wide notices; background mode keeps the cache current. */
+    private fun updateAsync(context:Context) {
         val pending=goAsync()
         val app=context.applicationContext as FieldNotesApplication
         app.scope.launch(Dispatchers.IO) {
-            var scheduled:Job?=null
             try {
-                withTimeout(8_000) {
-                    app.initialized.await()
+                if(withTimeoutOrNull(8_000){app.initialized.await();true}==true) {
                     WidgetVisibility.transition(context)
-                    if(automaticSync&&widgetNeedsBackgroundSync(app.model.state.value,Clock.System.now().epochSeconds))WidgetRefreshWorker.enqueue(context,true)
-                    scheduled=schedule(context);scheduled!!.join()
-                }
-            } catch(e:Exception) {
-                if(e is CancellationException&&e !is TimeoutCancellationException)throw e
-                if(scheduled?.isCompleted!=true&&app.deliveryError.compareAndSet(null,WIDGET_TIMEOUT))scheduled?.invokeOnCompletion { cause->
-                    if(cause==null&&app.deliveryError.compareAndSet(WIDGET_TIMEOUT,null))refresh(context)
-                }
+                    withTimeoutOrNull(8_000){schedule(context).join()}
+                } else app.initialized.invokeOnCompletion { refresh(context) }
             } finally { pending.finish() }
         }
     }
     companion object {
-        private const val WIDGET_TIMEOUT="The calendar widget could not update. Open Field Notes; cached work is kept."
-        private const val WIDGET_RENDER="Calendar widget needs a refresh. Open Field Notes."
         private val renderLock=Any()
         private var renderJob:Job?=null
         private var requested=false
@@ -73,17 +65,16 @@ open class CalendarWidget : AppWidgetProvider() {
             requested=true
             renderJob?.takeIf { it.isActive } ?: app.scope.launch(Dispatchers.Default) {
                 while(synchronized(renderLock) { if(requested) { requested=false;true } else { renderJob=null;false } }) {
-                    try {
-                        render(app)
-                        if(app.deliveryError.compareAndSet(WIDGET_TIMEOUT,null)||app.deliveryError.compareAndSet(WIDGET_RENDER,null))synchronized(renderLock){requested=true}
-                    } catch(e:Exception) {
+                    try { render(app) }
+                    catch(e:Exception) {
+                        // A failed launcher publication is retried on the next cache
+                        // change, unlock or tap; it is not an app-wide delivery issue.
                         if(e is CancellationException)throw e
-                        app.deliveryError.value=WIDGET_RENDER
                     }
                 }
             }.also { renderJob=it }
         }
-        fun refresh(context:Context) { schedule(context) }
+        fun refresh(context:Context):Job = schedule(context)
 
         private const val PREFS="calendar-widget"
         private const val MOVE="org.fieldnotes.CALENDAR_MONTH"
@@ -193,10 +184,7 @@ open class CalendarWidget : AppWidgetProvider() {
             val agenda=if(reveal)calendarEntries(records,today,zone) else emptyList()
             view.setTextViewText(R.id.calendar_agenda,if(!reveal)widgetHiddenLabel(cache,unlocked,authenticated)+". Visibility is separate from encrypted sync and the app lock." else agenda.take(2).joinToString("\n") { "${calendarEntryLabel(it,zone)}  ${it.record.data.text("title").take(80)}" }.ifBlank { "Today · No scheduled items" })
             if(interactive)view.setOnClickPendingIntent(R.id.calendar_agenda,open(context,today))
-            val state=(context.applicationContext as FieldNotesApplication).model.state.value
-            view.setTextViewText(R.id.calendar_refresh,when {
-                !interactive->"Schedule visibility settings";!reveal->widgetHiddenLabel(cache,unlocked,authenticated)+" · "+widgetSyncLabel(state,Clock.System.now().epochSeconds);widgetProblem(context)->"Sync now · needs attention";else->widgetSyncLabel(state,Clock.System.now().epochSeconds)
-            })
+            view.setTextViewText(R.id.calendar_refresh,if(!interactive)"Schedule visibility settings" else widgetFooterLabel(context,reveal,cache,unlocked,authenticated))
             if(interactive)view.setOnClickPendingIntent(R.id.calendar_refresh,widgetRefreshIntent(context,cache,authenticated))
             return view
         }

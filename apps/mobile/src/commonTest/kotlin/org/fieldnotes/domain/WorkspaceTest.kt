@@ -173,7 +173,7 @@ class WorkspaceTest {
         workspace.enqueue("task.update",task.id,obj("notes" to "Keep this during handoff".j()),1)
         val pending=vault.value.outbox;transport.networkFailure=true;workspace.networkChanged()
         assertEquals(pending,vault.value.outbox);assertEquals(keys,vault.value.keys);assertEquals(binding,vault.value.config);assertTrue(transport.stopped)
-        transport.networkFailure=false;workspace.networkChanged();assertTrue(vault.value.outbox.isEmpty());assertTrue(transport.configurations>=3)
+        transport.networkFailure=false;workspace.networkChanged();assertTrue(vault.value.outbox.isEmpty());assertTrue(transport.configurations>=2)
         assertEquals(keys,vault.value.keys);assertEquals(binding,vault.value.config)
         workspace.pauseConnection();val requests=transport.requests.size;workspace.networkChanged();assertEquals(requests,transport.requests.size);assertTrue(workspace.state.value.connectionPaused)
     }
@@ -457,8 +457,8 @@ class WorkspaceTest {
         val v=MemoryVault();val t=FakeTransport();var m=model(v,t,backgroundScope);m.initialize()
         m.pauseConnection();m.saveDraft(task.id,task.revision,obj("notes" to "Kept while paused".j()));m.submitDraft(task.id)
         assertFalse(m.poll());assertTrue(t.requests.isEmpty());assertEquals(1,v.value.outbox.size);assertTrue(v.value.preferences.reminders)
-        m=model(v,t,backgroundScope);m.initialize();assertEquals(1,t.configurations);assertTrue(m.state.value.connectionPaused)
-        m.resumeConnection();m.sync();assertTrue(v.value.outbox.isEmpty());assertEquals("Kept while paused",v.value.snapshot!!.records.single().data.text("notes"));assertEquals(2,t.configurations)
+        m=model(v,t,backgroundScope);m.initialize();assertEquals(0,t.configurations);assertTrue(m.state.value.connectionPaused)
+        m.resumeConnection();m.sync();assertTrue(v.value.outbox.isEmpty());assertEquals("Kept while paused",v.value.snapshot!!.records.single().data.text("notes"));assertEquals(1,t.configurations)
     }
     @Test fun aFailedTransportIsReconfiguredBeforeRetryingSoTrustedDdnsCanBeResolvedAgain()=runTest{
         val v=MemoryVault();val t=FakeTransport();val m=model(v,t,backgroundScope);m.initialize()
@@ -575,6 +575,9 @@ class WorkspaceTest {
         val m=model(v,t,backgroundScope);m.initialize()
         assertTrue(m.state.value.ready);assertFalse(m.state.value.needsLogin)
         assertEquals("Kitchen 🪴",m.state.value.cache.snapshot!!.records.single().data.text("title"))
+        // Start-up no longer waits on DNS: the first exchange opens the peer.
+        assertEquals(0,t.configurations)
+        m.poll();assertFalse(m.state.value.online);assertEquals(1,t.configurations)
         t.configureFailure=false;m.poll()
         assertEquals(2,t.configurations);assertTrue(m.state.value.online)
     }

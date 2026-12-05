@@ -5,14 +5,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 const val FOREGROUND_REFRESH_MILLIS=3_000L
+const val FOREGROUND_IDLE_REFRESH_MILLIS=10_000L
+const val FOREGROUND_ACTIVE_WINDOW_MILLIS=120_000L
 const val FOREGROUND_STALE_SECONDS=20L
+
+/** Three-second checks while something is happening; ten seconds once the open
+ * app has been quiet for two minutes. Any change, local edit or return resets it. */
+fun foregroundRefreshDelay(sinceActivityMillis:Long)=if(sinceActivityMillis<FOREGROUND_ACTIVE_WINDOW_MILLIS)FOREGROUND_REFRESH_MILLIS else FOREGROUND_IDLE_REFRESH_MILLIS
 
 /** Owned by the visible activity's lifecycle, independently of background
  * delivery preferences. Every return to the foreground checks immediately. */
-suspend fun Workspace.followForegroundUpdates() {
+suspend fun Workspace.followForegroundUpdates(clock:()->Long={kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}) {
+    var activity=clock()
+    var queued=state.value.cache.outbox.size
     while(currentCoroutineContext().isActive) {
-        refreshWhileVisible()
-        delay(FOREGROUND_REFRESH_MILLIS)
+        if(refreshWhileVisible())activity=clock()
+        val now=state.value.cache.outbox.size
+        if(now!=queued){queued=now;activity=clock()}
+        delay(foregroundRefreshDelay(clock()-activity))
     }
 }
 

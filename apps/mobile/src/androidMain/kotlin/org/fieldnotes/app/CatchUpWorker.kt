@@ -21,7 +21,8 @@ class CatchUpWorker(context:Context,params:WorkerParameters):CoroutineWorker(con
         if(!state.connectionPaused&&(prefs.backgroundSync||prefs.liveUpdates))app.model.poll()
         if(!LocalAlarms.reconcileSafely(applicationContext,true))return Result.retry()
         if(app.model.state.value.online||app.model.state.value.cache.compatibility?.blocked==true)try{app.updates.prepareBackground()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){app.deliveryError.value="App update preparation needs a retry. Open App updates; saved work is retained."}
-        PlannerWidget.refresh(applicationContext);UpcomingWidget.refresh(applicationContext);CalendarWidget.refresh(applicationContext)
+        // Wait for the launcher publication; a cached process can be frozen as soon as work returns.
+        kotlinx.coroutines.withTimeoutOrNull(10_000){WidgetSync.renderAll(applicationContext).join()}
         return Result.success()
     }
     companion object {

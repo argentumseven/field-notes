@@ -43,7 +43,7 @@ class FieldNotesApplication : Application(), Configuration.Provider {
     }
     private suspend fun persistDeliveryHealth()=deliveryHealthLock.withLock {
         var message=deliveryError.value
-        if(resolvedVolumeWarning(message,model.state.value.cache.preferences)) {
+        if(message in org.fieldnotes.domain.LEGACY_WIDGET_DELIVERY_MESSAGES||resolvedVolumeWarning(message,model.state.value.cache.preferences)) {
             deliveryError.compareAndSet(message,null);message=deliveryError.value
         }
         val bytes=message.orEmpty().take(800).encodeToByteArray()
@@ -56,6 +56,15 @@ class FieldNotesApplication : Application(), Configuration.Provider {
             CalendarWidget.refresh(this);UpcomingWidget.refresh(this);PlannerWidget.refresh(this)
         }catch(_:Exception){/* The saved issue stays visible even when Android blocks posting. */}
     }
+    @Volatile private var unlockAttemptAt=0L
+    /** One cheap head check on unlock in periodic mode, so a widget glance is fresh. */
+    private fun unlockCatchUp() {
+        if(!initialized.isCompleted||uiVisible)return
+        val now=kotlinx.datetime.Clock.System.now().epochSeconds
+        if(!org.fieldnotes.domain.unlockCatchUpDue(model.state.value,now,unlockAttemptAt))return
+        unlockAttemptAt=now
+        scope.launch(Dispatchers.IO){ try { model.poll() } catch(e:CancellationException){ throw e } catch(_:Exception){} }
+    }
     override fun onCreate() {
         super.onCreate()
         transport = AndroidTransport(); vault = AndroidVault(this)
@@ -67,13 +76,17 @@ class FieldNotesApplication : Application(), Configuration.Provider {
             try { AlarmAudio.restore(this@FieldNotesApplication);NotificationAudio.restore(this@FieldNotesApplication) }catch(_:Exception){deliveryError.value="Previous alarm volume needs review. Open Android sound settings."}
             try {
                 val previous=vault.readEffect("delivery-health")
-                if(previous!=null){try{if(deliveryError.value==null)deliveryError.value=previous.decodeToString().takeIf {it.isNotBlank()}}finally{previous.fill(0)}}
+                if(previous!=null){try{if(deliveryError.value==null)deliveryError.value=previous.decodeToString().takeIf {it.isNotBlank()&&it !in org.fieldnotes.domain.LEGACY_WIDGET_DELIVERY_MESSAGES}}finally{previous.fill(0)}}
             }catch(_:Exception){deliveryPersistenceError.value="Delivery status could not be read. Check local storage."}
             LocalAlarms.reconcileSafely(this@FieldNotesApplication)
             deliveryError.collect { persistDeliveryHealth() }
         }
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { if (::model.isInitialized)WidgetVisibility.transition(context,intent.action) }
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!::model.isInitialized) return
+                WidgetVisibility.transition(context,intent.action)
+                if (intent.action==Intent.ACTION_USER_PRESENT) unlockCatchUp()
+            }
         // These are protected system actions. Exporting also admits privileged
         // system senders outside UID 1000; ordinary apps cannot forge them.
         }, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT);addAction(Intent.ACTION_USER_UNLOCKED);addAction(Intent.ACTION_USER_FOREGROUND) }, ContextCompat.RECEIVER_EXPORTED)
