@@ -1,10 +1,17 @@
 # Implementation and validation record
 
-## Widget sync, meals and groceries, design system v3 and Android profiles — development branch, 2026-12-05
+## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — source prepared 2026-12-05
 
-Unreleased work on `claude/quirky-lovelace-cfn9y4`. No version number, APK,
-bundle, release or deployment was produced. Nothing here was checked on a
-physical phone or a live home server.
+Source version **0.12.0 / Android code 31** is on `main`; `check-versions.py`
+passes. **Not yet released.** No signed APK, Linux bundle, checksum or GitHub
+release has been built or published. The signing key stays on the operator's
+machine, and this development container could not compile `androidMain` (see
+"Not verified"). The operator release build (`scripts/build/android.sh release`)
+is the first full Android compile of this code and therefore its release gate.
+Record the APK and bundle hashes, the signer and the publication run here once
+they exist. Nothing here was checked on a physical phone or a live home server.
+Minimum client code stays 10: core sync remains compatible with older apps, and
+0.12.0 servers recommend code 31.
 
 What changed:
 - **Widget sync.**
@@ -53,6 +60,12 @@ What changed:
       replay and the cascade guard.
   - `cargo clippy --all-targets` reports only an "items after a test module"
     warning in `store/meals.rs` that predates this branch.
+- **Python:** 125 of 137 checks pass, and `check-versions.py` passes.
+  - The other 12, in `test_password_recovery` and `test_install_accounts`,
+    refuse to run as root ("App must run as a nonroot identity"). This
+    container runs as root.
+  - They fail the same way without these changes, so they count as not run
+    here.
 - **Node.**
   - `npm test` passes 143 tests, including a route-level companion test.
     The fixture cannot complete a real tunnel claim, so it marks the phone row
