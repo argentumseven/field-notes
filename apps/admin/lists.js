@@ -548,6 +548,113 @@ function safeShoppingLink(value) {
     return null;
   }
 }
+// Suggestions from meals planned in the next 7 days. Read-only until a tap:
+// Add creates one ordinary item here; Have it hides a suggestion on this
+// device for a week and changes nothing shared.
+function mealGroceryPanel(root, list) {
+  const s = mealShopping(),
+    shown = s.items.filter((i) => i.status === "needed" || i.status === "have");
+  if (!s.items.length) return;
+  const panel = el("details", "meal-grocery-panel"),
+    summary = el("summary"),
+    needed = s.needed.length;
+  panel.open =
+    shown.length > 0 && readSetting("field-notes-meal-panel") !== "closed";
+  panel.ontoggle = () => {
+    try {
+      localStorage.setItem(
+        "field-notes-meal-panel",
+        panel.open ? "open" : "closed",
+      );
+    } catch {}
+  };
+  summary.append(
+    el("strong", "", "For upcoming meals"),
+    el(
+      "span",
+      "muted",
+      needed
+        ? " · " + needed + " to buy"
+        : " · everything is on a list or at home",
+    ),
+  );
+  panel.append(summary);
+  const others = [
+    s.counts.listed ? s.counts.listed + " already on a list" : "",
+    s.counts.bought ? s.counts.bought + " bought recently" : "",
+  ].filter(Boolean);
+  const intro = el(
+    "p",
+    "muted",
+    "From meals planned in the next 7 days" +
+      (others.length ? " · " + others.join(" · ") : "") +
+      ". Nothing is added until you choose.",
+  );
+  const lead = el("div", "meal-grocery-lead");
+  lead.append(intro);
+  if (mayWrite() && needed > 1)
+    lead.append(
+      button(
+        "Add all " + needed,
+        () => addMealGroceries(s.needed, list),
+        "primary",
+      ),
+    );
+  panel.append(lead);
+  const rows = el("ul", "meal-suggestions");
+  const today = FieldPlanning.localDay(),
+    limit = state.mealPanelExpanded ? shown.length : 4;
+  for (const item of shown.slice(0, limit)) {
+    const row = el("li", "meal-suggestion " + item.status),
+      text = el("div", "meal-suggestion-text"),
+      name = el("strong", "", item.name);
+    text.append(name);
+    if (item.quantities.length)
+      text.append(el("span", "muted", item.quantities.join(" + ")));
+    text.append(el("span", "muted", FieldMeals.reason(item, today)));
+    row.append(text);
+    const actions = el("div", "meal-suggestion-actions");
+    if (item.status === "needed") {
+      if (mayWrite()) {
+        const add = button(
+          item.reopen?.data.project_id === list.id ? "Uncheck" : "Add",
+          () => addMealGroceries([item], list),
+        );
+        add.setAttribute("aria-label", "Add " + item.name + " to " + list.data.title);
+        actions.append(add);
+      }
+      const have = button("Have it", () => {
+        FieldMeals.setHave(item.key, true);
+        render();
+      }, "quiet");
+      have.setAttribute("aria-label", "I have " + item.name);
+      actions.append(have);
+    } else {
+      actions.append(el("span", "meal-chip have", "Have it"));
+      const undo = button("Undo", () => {
+        FieldMeals.setHave(item.key, false);
+        render();
+      }, "quiet");
+      undo.setAttribute("aria-label", "Show " + item.name + " again");
+      actions.append(undo);
+    }
+    row.append(actions);
+    rows.append(row);
+  }
+  panel.append(rows);
+  if (shown.length > limit)
+    panel.append(
+      button(
+        "Show " + (shown.length - limit) + " more",
+        () => {
+          state.mealPanelExpanded = true;
+          render();
+        },
+        "quiet",
+      ),
+    );
+  root.append(panel);
+}
 function renderChecklist(root, list) {
   state.listViews ||= {};
   const view = (state.listViews[list.id] ||= {
@@ -688,6 +795,7 @@ function renderChecklist(root, list) {
     );
   }
   root.append(typeBadges(list), toolbar, filters);
+  if (list.data.template === "groceries") mealGroceryPanel(root, list);
   if (
     list.data.notify_additions === false ||
     (list.data.template !== "groceries" && list.data.item_reminders === false)

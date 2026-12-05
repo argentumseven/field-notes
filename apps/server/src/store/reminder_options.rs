@@ -224,7 +224,7 @@ impl Store {
             "/../../release.json"
         )))
         .expect("valid release metadata");
-        json!({"server_version":env!("CARGO_PKG_VERSION"),"protocol_min":1,"protocol_max":1,"minimum_client_code":10,"recommended_client_code":release["android_version_code"],"features":["reminder-options-v1","household-planner-v3","history-v1","history-items-v1","content-recovery-v1","project-workspaces-v1","item-context-v1","reminder-timing-v1","reminder-schedule-v2","reminder-interval-v1","reminder-after-v1","meal-planning-v1","reminder-audio-v2","reminder-audio-v3","meal-workflow-v1","planner-details-v1","household-categories-v1","list-unbundle-v1"]})
+        json!({"server_version":env!("CARGO_PKG_VERSION"),"protocol_min":1,"protocol_max":1,"minimum_client_code":10,"recommended_client_code":release["android_version_code"],"features":["reminder-options-v1","household-planner-v3","history-v1","history-items-v1","content-recovery-v1","project-workspaces-v1","item-context-v1","reminder-timing-v1","reminder-schedule-v2","reminder-interval-v1","reminder-after-v1","meal-planning-v1","reminder-audio-v2","reminder-audio-v3","meal-workflow-v1","meal-groceries-v1","planner-details-v1","household-categories-v1","list-unbundle-v1"]})
     }
 }
 

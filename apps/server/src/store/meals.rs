@@ -1,5 +1,54 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
+/// A meal's shopping ingredients are its own copy, taken from a recipe or typed.
+/// Editing the recipe later never rewrites a planned meal; clients derive the
+/// grocery suggestions from this list and never add items without a person's tap.
+pub(super) fn groceries(record: &mut Record) -> Result<()> {
+    let data = record.data.as_object_mut().unwrap();
+    match data.get("recipe_id") {
+        None => {}
+        Some(Value::String(id)) if id.is_empty() => {
+            data.remove("recipe_id");
+        }
+        Some(Value::String(id)) => valid_id(id)?,
+        Some(_) => return fail(400, "Choose a recipe or leave it empty"),
+    }
+    match data.get("meal_ingredients") {
+        None => {}
+        Some(Value::Array(items)) if items.is_empty() => {
+            data.remove("meal_ingredients");
+        }
+        Some(Value::Array(items)) => {
+            if items.len() > 80 {
+                return fail(400, "Use up to 80 ingredients per meal");
+            }
+            let mut clean = Vec::with_capacity(items.len());
+            for item in items {
+                let line = item
+                    .as_str()
+                    .ok_or(Fault(400, "Ingredients must be text".into()))?
+                    .trim();
+                if line.is_empty() || line.len() > 200 || line.contains(['\n', '\r']) {
+                    return fail(400, "Each ingredient needs 1–200 bytes on one line");
+                }
+                clean.push(json!(line));
+            }
+            data.insert("meal_ingredients".into(), Value::Array(clean));
+        }
+        Some(_) => return fail(400, "Ingredients must be a list"),
+    }
+    let is_meal = matches!(
+        data.get("meal_kind").and_then(Value::as_str),
+        Some("dinner" | "prep")
+    );
+    if !is_meal && (data.contains_key("recipe_id") || data.contains_key("meal_ingredients")) {
+        return fail(
+            400,
+            "Remove the recipe and ingredients before changing a meal into a regular event",
+        );
+    }
+    Ok(())
+}
 pub(super) fn validate(plan: &Value) -> Result<()> {
     fields(plan, &["version", "items", "progress", "profile"])?;
     if plan["version"] != 1 {

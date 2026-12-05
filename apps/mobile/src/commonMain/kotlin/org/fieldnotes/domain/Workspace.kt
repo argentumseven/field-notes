@@ -567,6 +567,7 @@ class Workspace(
                 val fence = when {
                     c.epoch != fresh.epoch || c.generation != fresh.generation -> "Workspace reset or restored. The old draft was not uploaded."
                     (c.data.containsKey("meal_plan")||c.action.startsWith("event.meal_"))&&cache.compatibility?.features?.contains("meal-workflow-v1")!=true->"Update the server for cooking plans. Your edit is kept."
+                    c.needsMealGroceries()&&cache.compatibility?.features?.contains("meal-groceries-v1")!=true->"Update the server for meal ingredients. Your edit is kept."
                     (c.data["reminder_options"] as? JsonObject)?.number("playback_version")==3L&&!cache.supportsAudioV3()->"Update the server for these sound settings. Your edit is kept."
                     (c.data["reminder_options"] as? JsonObject)?.number("playback_version")==2L&&!cache.supportsReminderAudio()->"This saved edit needs the newer server’s sound controls. Update the server; the complete edit is kept."
                     c.data.containsKey("meal_kind")&&!cache.supportsMeals()->"This meal plan needs a newer server. Update the server; your edit is kept."

@@ -5,7 +5,11 @@ use crate::{
 use axum::{
     body::Body,
     extract::{ConnectInfo, DefaultBodyLimit, Path, State},
-    http::{header::{HOST, ORIGIN}, uri::Authority, HeaderMap, HeaderValue, Request, StatusCode},
+    http::{
+        header::{HOST, ORIGIN},
+        uri::Authority,
+        HeaderMap, HeaderValue, Request, StatusCode,
+    },
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
@@ -117,7 +121,9 @@ fn normalized_authority(raw: &str, scheme: &str) -> Option<(String, u16)> {
                     && bytes.len() <= 63
                     && bytes[0].is_ascii_alphanumeric()
                     && bytes[bytes.len() - 1].is_ascii_alphanumeric()
-                    && bytes.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_')
+                    && bytes
+                        .iter()
+                        .all(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_')
             })
         {
             return None;
@@ -127,8 +133,18 @@ fn normalized_authority(raw: &str, scheme: &str) -> Option<(String, u16)> {
     // Checking the entire suffix also rejects invalid/empty ports that
     // Authority::port_u16() would otherwise silently treat as absent.
     let port = match authority.as_str().strip_prefix(host)? {
-        "" => if scheme == "http" { 80 } else { 443 },
-        explicit => explicit.strip_prefix(':')?.parse::<u16>().ok().filter(|p| *p != 0)?,
+        "" => {
+            if scheme == "http" {
+                80
+            } else {
+                443
+            }
+        }
+        explicit => explicit
+            .strip_prefix(':')?
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p != 0)?,
     };
     Some((hostname, port))
 }
@@ -160,15 +176,25 @@ fn origin_allowed(request: &Request<Body>, dev: bool) -> bool {
     };
     // A supplied HTTP/2 :scheme or absolute-form URI cannot claim HTTP on
     // the TLS listener (or HTTPS on the loopback-only development listener).
-    if request.uri().scheme_str().is_some_and(|value| !value.eq_ignore_ascii_case(scheme)) {
+    if request
+        .uri()
+        .scheme_str()
+        .is_some_and(|value| !value.eq_ignore_ascii_case(scheme))
+    {
         return false;
     }
-    let uri_authority = request.uri().authority()
+    let uri_authority = request
+        .uri()
+        .authority()
         .map(|value| normalized_authority(value.as_str(), scheme));
     let all_hosts = request.headers().get_all(HOST);
     let mut hosts = all_hosts.iter();
-    let host_authority = hosts.next()
-        .map(|value| value.to_str().ok().and_then(|host| normalized_authority(host, scheme)));
+    let host_authority = hosts.next().map(|value| {
+        value
+            .to_str()
+            .ok()
+            .and_then(|host| normalized_authority(host, scheme))
+    });
     if hosts.next().is_some() {
         return false;
     }
@@ -1093,6 +1119,15 @@ pub fn router(app: App) -> Router {
                 }),
             )
             .route(
+                "/meals.js",
+                get(|| async {
+                    (
+                        [("content-type", "text/javascript; charset=utf-8")],
+                        include_str!("../../admin/meals.js"),
+                    )
+                }),
+            )
+            .route(
                 "/recurrence.js",
                 get(|| async {
                     (
@@ -1202,29 +1237,97 @@ mod origin_tests {
 
     #[test]
     fn permits_matching_ip_and_dns_aliases_without_configured_origin() {
-        for host in ["192.168.1.10:9443", "notes.home.arpa:9443", "planner.home.arpa:9443"] {
-            assert!(check("/api/session", Some(host), Some(&format!("https://{host}")), false));
+        for host in [
+            "192.168.1.10:9443",
+            "notes.home.arpa:9443",
+            "planner.home.arpa:9443",
+        ] {
+            assert!(check(
+                "/api/session",
+                Some(host),
+                Some(&format!("https://{host}")),
+                false
+            ));
         }
-        assert!(check("/api/session", Some("NOTES.Home.ARPA:9443"), Some("https://notes.home.arpa:9443"), false));
-        assert!(check("/api/session", Some("notes.home.arpa:443"), Some("https://notes.home.arpa"), false));
-        assert!(check("/api/session", Some("notes.home.arpa"), Some("https://notes.home.arpa:443"), false));
-        assert!(check("/api/session", Some("notes.home.arpa:00443"), Some("https://notes.home.arpa"), false));
-        assert!(check("/api/session", Some("[2001:0db8::1]:9443"), Some("https://[2001:db8::1]:9443"), false));
-        assert!(check("/api/session", Some("127.0.0.1:8787"), Some("http://127.0.0.1:8787"), true));
+        assert!(check(
+            "/api/session",
+            Some("NOTES.Home.ARPA:9443"),
+            Some("https://notes.home.arpa:9443"),
+            false
+        ));
+        assert!(check(
+            "/api/session",
+            Some("notes.home.arpa:443"),
+            Some("https://notes.home.arpa"),
+            false
+        ));
+        assert!(check(
+            "/api/session",
+            Some("notes.home.arpa"),
+            Some("https://notes.home.arpa:443"),
+            false
+        ));
+        assert!(check(
+            "/api/session",
+            Some("notes.home.arpa:00443"),
+            Some("https://notes.home.arpa"),
+            false
+        ));
+        assert!(check(
+            "/api/session",
+            Some("[2001:0db8::1]:9443"),
+            Some("https://[2001:db8::1]:9443"),
+            false
+        ));
+        assert!(check(
+            "/api/session",
+            Some("127.0.0.1:8787"),
+            Some("http://127.0.0.1:8787"),
+            true
+        ));
     }
 
     #[test]
     fn supports_http2_authority_and_checks_conflicting_host_headers() {
-        assert!(check("https://notes.home.arpa:9443/api/session", None, Some("https://notes.home.arpa:9443"), false));
-        assert!(check("https://notes.home.arpa:9443/api/session", Some("NOTES.HOME.ARPA:9443"), Some("https://notes.home.arpa:9443"), false));
-        assert!(!check("https://notes.home.arpa:9443/api/session", Some("other.home.arpa:9443"), Some("https://notes.home.arpa:9443"), false));
-        assert!(!check("http://notes.home.arpa:9443/api/session", None, Some("https://notes.home.arpa:9443"), false));
-        assert!(!check("https://notes.home.arpa:9443/api/session", None, Some("http://notes.home.arpa:9443"), false));
-        let mut duplicate = Request::builder().uri("/api/session")
+        assert!(check(
+            "https://notes.home.arpa:9443/api/session",
+            None,
+            Some("https://notes.home.arpa:9443"),
+            false
+        ));
+        assert!(check(
+            "https://notes.home.arpa:9443/api/session",
+            Some("NOTES.HOME.ARPA:9443"),
+            Some("https://notes.home.arpa:9443"),
+            false
+        ));
+        assert!(!check(
+            "https://notes.home.arpa:9443/api/session",
+            Some("other.home.arpa:9443"),
+            Some("https://notes.home.arpa:9443"),
+            false
+        ));
+        assert!(!check(
+            "http://notes.home.arpa:9443/api/session",
+            None,
+            Some("https://notes.home.arpa:9443"),
+            false
+        ));
+        assert!(!check(
+            "https://notes.home.arpa:9443/api/session",
+            None,
+            Some("http://notes.home.arpa:9443"),
+            false
+        ));
+        let mut duplicate = Request::builder()
+            .uri("/api/session")
             .header(HOST, "notes.home.arpa:9443")
             .header(ORIGIN, "https://notes.home.arpa:9443")
-            .body(Body::empty()).unwrap();
-        duplicate.headers_mut().append(HOST, HeaderValue::from_static("notes.home.arpa:9443"));
+            .body(Body::empty())
+            .unwrap();
+        duplicate
+            .headers_mut()
+            .append(HOST, HeaderValue::from_static("notes.home.arpa:9443"));
         assert!(!origin_allowed(&duplicate, false));
     }
 
@@ -1241,23 +1344,56 @@ mod origin_tests {
             "null",
             "https://notes.home.arpa:9443, https://notes.home.arpa:9443",
         ] {
-            assert!(!check("/api/session", host, Some(origin), false), "{origin}");
+            assert!(
+                !check("/api/session", host, Some(origin), false),
+                "{origin}"
+            );
         }
-        for bad_host in ["", ":9443", "notes.home.arpa:", "notes.home.arpa:abc",
-                         "notes.home.arpa:65536", "user@notes.home.arpa:9443",
-                         "notes.home.arpa/path", "[not-ipv6]:9443"] {
-            assert!(!check("/api/session", Some(bad_host), Some("https://notes.home.arpa:9443"), false), "{bad_host}");
+        for bad_host in [
+            "",
+            ":9443",
+            "notes.home.arpa:",
+            "notes.home.arpa:abc",
+            "notes.home.arpa:65536",
+            "user@notes.home.arpa:9443",
+            "notes.home.arpa/path",
+            "[not-ipv6]:9443",
+        ] {
+            assert!(
+                !check(
+                    "/api/session",
+                    Some(bad_host),
+                    Some("https://notes.home.arpa:9443"),
+                    false
+                ),
+                "{bad_host}"
+            );
         }
-        assert!(!check("/api/session", None, Some("https://notes.home.arpa:9443"), false));
-        let mut forwarded = Request::builder().uri("/api/session")
+        assert!(!check(
+            "/api/session",
+            None,
+            Some("https://notes.home.arpa:9443"),
+            false
+        ));
+        let mut forwarded = Request::builder()
+            .uri("/api/session")
             .header("x-forwarded-host", "notes.home.arpa:9443")
             .header("x-forwarded-proto", "https")
             .header(ORIGIN, "https://notes.home.arpa:9443")
-            .body(Body::empty()).unwrap();
+            .body(Body::empty())
+            .unwrap();
         assert!(!origin_allowed(&forwarded, false));
-        forwarded.headers_mut().insert(HOST, HeaderValue::from_static("notes.home.arpa:9443"));
-        forwarded.headers_mut().append(ORIGIN, HeaderValue::from_static("https://notes.home.arpa:9443"));
+        forwarded
+            .headers_mut()
+            .insert(HOST, HeaderValue::from_static("notes.home.arpa:9443"));
+        forwarded.headers_mut().append(
+            ORIGIN,
+            HeaderValue::from_static("https://notes.home.arpa:9443"),
+        );
         assert!(!origin_allowed(&forwarded, false));
-        assert!(check("/api/session", None, None, false), "requests without Origin retain existing behavior");
+        assert!(
+            check("/api/session", None, None, false),
+            "requests without Origin retain existing behavior"
+        );
     }
 }

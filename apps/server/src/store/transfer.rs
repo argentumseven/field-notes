@@ -104,6 +104,8 @@ fn allowed(kind: &str) -> &'static [&'static str] {
             "location",
             "meal_kind",
             "meal_plan",
+            "recipe_id",
+            "meal_ingredients",
             "category",
             "all_day",
             "start_date",
@@ -258,13 +260,13 @@ fn content_types(record: &Record) -> Result<()> {
             "title" | "notes" | "body" | "note_type" | "ingredients" | "instructions"
             | "meal_kind" | "location" | "quantity" | "store" | "link_url" | "price"
             | "item_category" | "currency" | "due" | "planned_for" | "quadrant" | "category"
-            | "template" | "start_date" | "end_date" | "name" => value.is_string(),
+            | "template" | "start_date" | "end_date" | "name" | "recipe_id" => value.is_string(),
             "pinned" | "blocked" | "all_day" | "perpetual" | "notify_additions"
             | "item_reminders" | "on_radar" | "items_are_tasks" => value.is_boolean(),
             "priority" | "estimate_minutes" => value.as_i64().is_some(),
             "starts_at" | "ends_at" | "remind_at" => value.is_null() || value.as_i64().is_some(),
             "assignee" | "project_id" | "task_id" => value.is_null() || value.is_string(),
-            "fields" => value
+            "fields" | "meal_ingredients" => value
                 .as_array()
                 .is_some_and(|values| values.iter().all(Value::is_string)),
             "meal_plan"

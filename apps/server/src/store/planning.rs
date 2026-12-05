@@ -64,6 +64,8 @@ impl Store {
                 "location",
                 "meal_kind",
                 "meal_plan",
+                "recipe_id",
+                "meal_ingredients",
                 "all_day",
                 "start_date",
                 "end_date",
@@ -131,6 +133,7 @@ impl Store {
         if record.data.get("meal_kind").and_then(Value::as_str) == Some("") {
             record.data.as_object_mut().unwrap().remove("meal_kind");
         }
+        super::meals::groceries(record)?;
         let title = text(&record.data, "title", 240)?;
         let notes = record.data["notes"]
             .as_str()

@@ -153,7 +153,8 @@ import org.fieldnotes.domain.*
     var title by rememberSaveable(record?.id) { mutableStateOf(data.text("title")) }; var notes by rememberSaveable(record?.id) { mutableStateOf(data.text("notes")) }
     var mealKind by rememberSaveable(record?.id){mutableStateOf(data.text("meal_kind",initialMealKind))}
     var clone by remember{mutableStateOf<JsonObject?>(null)}
-    var recipe by remember{mutableStateOf("")}
+    var recipe by rememberSaveable(record?.id){mutableStateOf(data.text("recipe_id"))}
+    var ingredients by rememberSaveable(record?.id){mutableStateOf((data["meal_ingredients"] as? JsonArray)?.mapNotNull{(it as? JsonPrimitive)?.contentOrNull}?.joinToString("\n").orEmpty())}
     var location by rememberSaveable(record?.id){mutableStateOf(data.text("location"))}
     var section by rememberSaveable(record?.id){mutableStateOf("Schedule")}
     var timingTouched by rememberSaveable(record?.id){mutableStateOf(false)}
@@ -189,7 +190,8 @@ import org.fieldnotes.domain.*
         val fields=if(state.cache.supportsPlannerDetails())JsonObject(baseFields+("location" to location.j()))else baseFields
         val planFields=(draft?.data?.get("meal_plan") ?: record?.data?.get("meal_plan"))?.let{JsonObject(fields+("meal_plan" to it))}?:fields
         val mealFields=if(state.cache.supportsMeals())JsonObject(planFields+("meal_kind" to mealKind.j()))else planFields
-        val result=if(remindersDirty)JsonObject(mealFields+("reminders" to reminderData(reminders))) else mealFields
+        val groceryFields=if(state.cache.supportsMealGroceries())JsonObject(mealFields+MealShopping.eventFields(mealKind,ingredients,recipe,record?.data))else mealFields
+        val result=if(remindersDirty)JsonObject(groceryFields+("reminders" to reminderData(reminders))) else groceryFields
         recurrence?.let(::validateRepeat)
         val modern=if(state.cache.supportsPlannerV3())JsonObject(result+mapOf("recurrence" to repeatData(recurrence),"category" to category.j())+(if(record?.data?.text("category")?.startsWith("custom:")==true&&category!=record?.data?.text("category"))mapOf("category_override" to JsonPrimitive(true))else emptyMap())) else result
         val prepared=if(state.cache.supportsRemindersV2()) {
@@ -236,8 +238,19 @@ import org.fieldnotes.domain.*
         if(section=="Details"){
             if(mealKind.isNotBlank()){
                 val recipes=projectRecords(state.cache).map{it.record}.filter{it.isRecipe()}
-                if(recipes.isNotEmpty())ViewChoice("Use recipe",recipe,listOf("" to "Choose a recipe")+recipes.map{it.id to it.data.text("title")}){id->recipe=id;recipes.find{it.id==id}?.let{r->if(title.isBlank())title=r.data.text("title");notes=listOf(r.data.text("body"),r.data.text("ingredients"),r.data.text("instructions")).filter{it.isNotBlank()}.joinToString("\n\n").take(16384)}}
-                Text("Recipe instructions are copied here. Use named reminders such as Start the rice at 30 minutes before dinner; After start can remind you to pack leftovers.",style=MaterialTheme.typography.bodySmall)
+                if(state.cache.supportsMealGroceries()){
+                    // Linking copies the recipe's ingredients into this meal; later recipe edits never rewrite it.
+                    val options=listOf("" to "No linked recipe")+recipes.map{it.id to it.data.text("title")}+(if(recipe.isNotEmpty()&&recipes.none{it.id==recipe})listOf(recipe to "Unavailable recipe")else emptyList())
+                    if(recipes.isNotEmpty()||recipe.isNotEmpty())ViewChoice("Recipe",recipe,options){id->if(writable){recipe=id;recipes.find{it.id==id}?.let{r->
+                        if(title.isBlank())title=r.data.text("title")
+                        MealShopping.lines(r.data.text("ingredients")).takeIf{it.isNotEmpty()}?.let{ingredients=it.take(MealShopping.MAX_INGREDIENTS).joinToString("\n")}
+                        if(notes.isBlank())notes=listOf(r.data.text("body"),r.data.text("instructions")).filter{it.isNotBlank()}.joinToString("\n\n").take(16384)}}}
+                    OutlinedTextField(ingredients,{ingredients=it.take(17_000)},label={Text("Ingredients · one per line")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
+                    Text("Missing ingredients appear in Groceries for the next 7 days. Nothing is added until you tap Add.",style=MaterialTheme.typography.bodySmall)
+                } else {
+                    if(recipes.isNotEmpty())ViewChoice("Use recipe",recipe,listOf("" to "Choose a recipe")+recipes.map{it.id to it.data.text("title")}){id->recipe=id;recipes.find{it.id==id}?.let{r->if(title.isBlank())title=r.data.text("title");notes=listOf(r.data.text("body"),r.data.text("ingredients"),r.data.text("instructions")).filter{it.isNotBlank()}.joinToString("\n\n").take(16384)}}
+                    Text("Recipe instructions are copied here. Use named reminders such as Start the rice at 30 minutes before dinner; After start can remind you to pack leftovers.",style=MaterialTheme.typography.bodySmall)
+                }
             }
             if(state.cache.supportsPlannerDetails()||location.isNotBlank())OutlinedTextField(location,{location=it.take(2048)},label={Text("Location")},enabled=writable&&state.cache.supportsPlannerDetails(),modifier=Modifier.fillMaxWidth())
             if(location.isNotBlank())SecondaryButton(onClick={copyLocation(location)}){Text("Copy location")}

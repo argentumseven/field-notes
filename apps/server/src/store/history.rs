@@ -162,6 +162,8 @@ impl Store {
             "recurrence",
             "meal_kind",
             "meal_plan",
+            "recipe_id",
+            "meal_ingredients",
             "on_radar",
             "remind_at",
             "task_id",

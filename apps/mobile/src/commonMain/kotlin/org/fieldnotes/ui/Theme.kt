@@ -5,29 +5,52 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 
-val ControlShape=RoundedCornerShape(8.dp)
-/** Quiet surfaces, clear selected controls and coordinated light/dark palettes. */
+/** Design system v3 (docs/DESIGN-SYSTEM.md), matching the web tokens: tonal
+ * surfaces instead of borders, one periwinkle accent, amber for "to buy" and
+ * prep, green for done/have. System fonts only; nothing is downloaded. */
+val ControlShape=RoundedCornerShape(10.dp)
 private val Dark = darkColorScheme(
-    primary=Color(0xffa8b7ff), onPrimary=Color(0xff15245c), primaryContainer=Color(0xff2b3c69), onPrimaryContainer=Color(0xffdfe5ff),
-    secondary=Color(0xffa6c8dd), onSecondary=Color(0xff173449), secondaryContainer=Color(0xff2b455b), onSecondaryContainer=Color(0xffd9eefa),
-    tertiary=Color(0xffa8d8c5), onTertiary=Color(0xff173449), tertiaryContainer=Color(0xff284d43), onTertiaryContainer=Color(0xffd7f4e8),
-    background=Color(0xff101722), onBackground=Color(0xffe8eef8), surface=Color(0xff1a2432), onSurface=Color(0xffe8eef8),
-    surfaceVariant=Color(0xff283445), onSurfaceVariant=Color(0xffb8c6da), outline=Color(0xff7b8da8), outlineVariant=Color(0xff35465e), surfaceTint=Color(0xffa8b7ff),
-    inverseSurface=Color(0xffe8eef8), inverseOnSurface=Color(0xff1d293e), inversePrimary=Color(0xff4d61c9),
-    surfaceDim=Color(0xff101722), surfaceBright=Color(0xff354257), surfaceContainerLowest=Color(0xff0b111b), surfaceContainerLow=Color(0xff141e2b), surfaceContainer=Color(0xff1a2432), surfaceContainerHigh=Color(0xff253244), surfaceContainerHighest=Color(0xff2e3d52),
+    primary=Color(0xffaebbff), onPrimary=Color(0xff101a42), primaryContainer=Color(0xff253259), onPrimaryContainer=Color(0xffdfe5ff),
+    secondary=Color(0xffa6c8dd), onSecondary=Color(0xff173449), secondaryContainer=Color(0xff22344a), onSecondaryContainer=Color(0xffd9eefa),
+    tertiary=Color(0xfff2c770), onTertiary=Color(0xff3a2a00), tertiaryContainer=Color(0xff3a2e14), onTertiaryContainer=Color(0xffffe3a8),
+    background=Color(0xff0e131b), onBackground=Color(0xffe9eef6), surface=Color(0xff151c27), onSurface=Color(0xffe9eef6),
+    surfaceVariant=Color(0xff1b2431), onSurfaceVariant=Color(0xffa2b0c4), outline=Color(0xff5f7090), outlineVariant=Color(0xff253043), surfaceTint=Color(0xffaebbff),
+    inverseSurface=Color(0xffe9eef6), inverseOnSurface=Color(0xff19223a), inversePrimary=Color(0xff4155c2),
+    error=Color(0xffffb4ab), onError=Color(0xff690005), errorContainer=Color(0xff3d1f1d), onErrorContainer=Color(0xffffdad6),
+    surfaceDim=Color(0xff0e131b), surfaceBright=Color(0xff2b374a), surfaceContainerLowest=Color(0xff0b1017), surfaceContainerLow=Color(0xff151c27), surfaceContainer=Color(0xff1b2431), surfaceContainerHigh=Color(0xff232e3e), surfaceContainerHighest=Color(0xff2b374a),
 )
 private val Paper = lightColorScheme(
-    primary=Color(0xff4d61c9), onPrimary=Color.White, primaryContainer=Color(0xffe0e7ff), onPrimaryContainer=Color(0xff20336f),
-    secondary=Color(0xff4d6d86), onSecondary=Color.White, secondaryContainer=Color(0xffe2edf5), onSecondaryContainer=Color(0xff244259),
-    tertiary=Color(0xff427262), onTertiary=Color.White, tertiaryContainer=Color(0xffdef3e9), onTertiaryContainer=Color(0xff204d3d),
-    background=Color(0xfff5f7fc), onBackground=Color(0xff1d293e), surface=Color(0xffffffff), onSurface=Color(0xff1d293e),
-    surfaceVariant=Color(0xffedf1f8), onSurfaceVariant=Color(0xff62728a), outline=Color(0xff8a9ab2), outlineVariant=Color(0xffdbe2ef), surfaceTint=Color(0xff4d61c9),
-    inverseSurface=Color(0xff24344c), inverseOnSurface=Color(0xfff5f7fc), inversePrimary=Color(0xffa8b7ff),
-    surfaceDim=Color(0xffdce3f0), surfaceBright=Color(0xffffffff), surfaceContainerLowest=Color.White, surfaceContainerLow=Color(0xfff1f4fb), surfaceContainer=Color(0xffedf1f8), surfaceContainerHigh=Color(0xffe8edf7), surfaceContainerHighest=Color(0xffe1e8f4),
+    primary=Color(0xff4155c2), onPrimary=Color.White, primaryContainer=Color(0xffe8ecff), onPrimaryContainer=Color(0xff1d2c75),
+    secondary=Color(0xff4d6d86), onSecondary=Color.White, secondaryContainer=Color(0xffe4edf6), onSecondaryContainer=Color(0xff244259),
+    tertiary=Color(0xff855600), onTertiary=Color.White, tertiaryContainer=Color(0xfffdf1d8), onTertiaryContainer=Color(0xff4a3000),
+    background=Color(0xfff5f6fa), onBackground=Color(0xff19223a), surface=Color(0xffffffff), onSurface=Color(0xff19223a),
+    surfaceVariant=Color(0xfff0f2f8), onSurfaceVariant=Color(0xff5a687f), outline=Color(0xff8b98b0), outlineVariant=Color(0xffe3e7ef), surfaceTint=Color(0xff4155c2),
+    inverseSurface=Color(0xff24344c), inverseOnSurface=Color(0xfff5f6fa), inversePrimary=Color(0xffaebbff),
+    error=Color(0xffb3261e), onError=Color.White, errorContainer=Color(0xfffdecea), onErrorContainer=Color(0xff410e0b),
+    surfaceDim=Color(0xffdfe4ef), surfaceBright=Color(0xffffffff), surfaceContainerLowest=Color.White, surfaceContainerLow=Color(0xfff0f2f8), surfaceContainer=Color(0xffeceff6), surfaceContainerHigh=Color(0xffe6eaf3), surfaceContainerHighest=Color(0xffdfe4ef),
 )
+/** Done / have / bought, which Material's roles leave to the app. */
+@Composable internal fun successColors():Pair<Color,Color> =
+    if(MaterialTheme.colorScheme.surface.luminance()>0.5f) Color(0xffe3f4ea) to Color(0xff1c7346) else Color(0xff173528) to Color(0xff86d8ad)
+
+private val Type=Typography().let{t->t.copy(
+    headlineLarge=t.headlineLarge.tight(FontWeight.Bold),
+    headlineMedium=t.headlineMedium.tight(FontWeight.Bold),
+    headlineSmall=t.headlineSmall.tight(FontWeight.SemiBold),
+    titleLarge=t.titleLarge.copy(fontWeight=FontWeight.SemiBold),
+    titleMedium=t.titleMedium.copy(fontWeight=FontWeight.SemiBold),
+    titleSmall=t.titleSmall.copy(fontWeight=FontWeight.SemiBold),
+    labelSmall=t.labelSmall.copy(fontWeight=FontWeight.SemiBold,letterSpacing=0.06.em),
+)}
+private fun TextStyle.tight(weight:FontWeight)=copy(fontWeight=weight,letterSpacing=(-0.02).em)
+
 @Composable fun FieldNotesTheme(mode:String="system",content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme=if(mode=="dark" || mode=="system"&&isSystemInDarkTheme()) Dark else Paper,
-        shapes=Shapes(extraSmall=ControlShape,small=ControlShape,medium=ControlShape,large=RoundedCornerShape(12.dp),extraLarge=RoundedCornerShape(16.dp)),content=content)
+    MaterialTheme(colorScheme=if(mode=="dark" || mode=="system"&&isSystemInDarkTheme()) Dark else Paper,typography=Type,
+        shapes=Shapes(extraSmall=RoundedCornerShape(6.dp),small=ControlShape,medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(24.dp)),content=content)
 }
