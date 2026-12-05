@@ -1,15 +1,24 @@
 # Implementation and validation record
 
-## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — source prepared 2026-12-05
+## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — released 2026-12-05
 
-Source version **0.12.0 / Android code 31** is on `main`; `check-versions.py`
-passes. **Not yet released.** No signed APK, Linux bundle, checksum or GitHub
-release has been built or published. The signing key stays on the operator's
-machine, and this development container could not compile `androidMain` (see
-"Not verified"). The operator release build (`scripts/build/android.sh release`)
-is the first full Android compile of this code and therefore its release gate.
-Record the APK and bundle hashes, the signer and the publication run here once
-they exist. Nothing here was checked on a physical phone or a live home server.
+**Published:** [v0.12.0](https://github.com/argentumseven/field-notes/releases/tag/v0.12.0), Android code 31, release-signed ARM64 APK.
+The operator built the clean source checkout reported as
+`ba61a164b7b2c2dc5881d8649dce307d615145d2` using
+`scripts/build/android.sh release`. The build completed in 10m 58s;
+Android compilation, release lint, host tests and APK manifest/native library,
+16 KiB alignment, Flutter removal and 168 seekable reminder sound checks passed.
+The private signing key remained on the operator's machine.
+
+- APK SHA-256: `876d1fbd60f80c8c389fa4908e3092388959f38c2b1ce86e50f72fed5cd46026`.
+- [Publication run](https://github.com/argentumseven/field-notes/actions/runs/47578242751):
+  reconstructed the operator's uploaded APK byte for byte, verified its actual
+  signature, package/version/ABI and pinned certificate, created the exact source
+  tag, published all four assets, downloaded and compared them. The final release
+  is not a draft or prerelease.
+- A fresh Linux bundle and live-server upgrade have not yet been verified.
+  Physical Android/GrapheneOS testing remains outstanding.
+
 Minimum client code stays 10: core sync remains compatible with older apps, and
 0.12.0 servers recommend code 31.
 
@@ -20,8 +29,8 @@ Original local compatibility keys are retained. The guarded source-upgrade
 exception and default refusal/legacy retention passed 29 Python upgrade tests,
 13 APK artifact tests and the version checks in
 [the isolated GitHub Actions run](https://github.com/argentumseven/field-notes/actions/runs/47575930758).
-These are fixture-based checks, not an actual signed APK build, live server
-upgrade or physical-phone result.
+These migration tests are fixture-based, not a live server upgrade or
+physical-phone result.
 
 What changed:
 - **Widget sync.**
@@ -107,14 +116,10 @@ What changed:
 
 ### Not verified
 
-- **Android build.**
-  - `androidMain` and the APK were not compiled, so the widget, worker and
-    foreground-service changes in `androidMain` are unchecked by any compiler
-    here. The Gradle build stops at
-    dependency verification: the Kotlin serialization plugin marker POM's
-    downloaded checksum differs from the committed one.
-  - The verification metadata was not changed and the check was not bypassed.
-  - Instrumented tests, lint and the APK checks are therefore unrun.
+- **Android instrumentation:** not run; the earlier development-container
+  dependency-verification failure was not bypassed. The subsequent operator
+  release build, lint, host tests and independent APK checks passed as recorded
+  above.
 - **Physical devices:**
   - widget refresh timing and battery use;
   - pairing a second Android profile on GrapheneOS;
