@@ -11,6 +11,15 @@ HERE=pathlib.Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location('field_notes_removal',HERE/'uninstall-server.py');removal=importlib.util.module_from_spec(spec);spec.loader.exec_module(removal)
 HELPERS=('uninstall-server.py','server_installation.py','container_deployment.py','container-runtime.py','peer-agent.py','tls.py','android_artifact.py','upgrade-server.py','terminal_input.py','reset-password.py','clock_health.py')
 
+RETIRED_PUBLIC_SIGNER='e5d93fbb7b98f02f94a3ed6c35ce35e64d07d4adadcc698fa7b0099c8e0fb488'
+
+def public_signer_replacement(installed,release,requested):
+ """An explicit retirement of the lost public signer, not a general signer bypass."""
+ if requested!=RETIRED_PUBLIC_SIGNER or installed['signer_sha256']!=requested:raise ValueError('Only the recorded retired public Android signer may be replaced; retain all other signing identities')
+ pin=release.get('public_android_signer_sha256','')
+ if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin) or pin==requested:raise ValueError('A distinct pinned public Android signing certificate is required')
+ return dict(from_signer=requested,to_signer=pin,notice='Phones using the retired public APK need a fresh installation and enrollment after syncing pending edits; compatibility-signed phones retain their identities')
+
 def require_rollback_images(engine,settings):
  """A normal upgrade must be able to back up and restart the old runtime."""
  try:engine.verify_images(settings)
@@ -40,14 +49,19 @@ def resume_previous_runtime(host,engine,settings):
   if time.monotonic()>=deadline:raise ValueError('Previous runtime did not become healthy')
   time.sleep(.5)
 
-def build_from_source(host,record,root=HERE.parent,runner=subprocess.run,recover=False,engine=None):
+def build_from_source(host,record,root=HERE.parent,runner=subprocess.run,recover=False,engine=None,replace_public_signer=None):
  if record is None or record['phase'] not in (('installed','installing') if recover else ('installed',)) or record['runtime']!='containers':raise ValueError('Complete the retained installation check before upgrading')
  if not recover:require_rollback_images(engine or Engine(runner=host.runner),record['docker']['settings'])
  installed_folder=host.path(record['prefix']+'/downloads');installed=verify_android(installed_folder)
  release=json.loads((root/'release.json').read_text())
  env=os.environ.copy();env.setdefault('FIELD_NOTES_TOOLS',str(pathlib.Path(pwd.getpwuid(os.geteuid()).pw_dir)/'.cache/field-notes'))
  env.pop('FIELD_NOTES_ANDROID_APK',None);env.pop('FIELD_NOTES_ANDROID_DOWNLOADS',None)
- legacy=verify_android(installed_folder/'legacy') if (installed_folder/'legacy').exists() else installed if installed['signer_sha256']!=release.get('public_android_signer_sha256') else None
+ replacement=None
+ if replace_public_signer is not None:
+  if recover:raise ValueError('Public signer replacement requires a normal upgrade with retained rollback images')
+  replacement=public_signer_replacement(installed,release,replace_public_signer)
+ legacy=verify_android(installed_folder/'legacy') if (installed_folder/'legacy').exists() else installed if not replacement and installed['signer_sha256']!=release.get('public_android_signer_sha256') else None
+ if replacement and legacy is not None and legacy['signer_sha256']==replacement['to_signer']:raise ValueError('The new public signer must be separate from the original local signer')
  if legacy is not None:
   signing=pathlib.Path(env.get('FIELD_NOTES_ANDROID_LEGACY_KEYSTORE',str(pathlib.Path(env['FIELD_NOTES_TOOLS'])/'android-user/debug.keystore')))
   if signing.is_symlink() or not signing.is_file():raise ValueError('Original Android signing key is missing. Restore it; no replacement key or new pairing will be created')
@@ -62,7 +76,8 @@ def build_from_source(host,record,root=HERE.parent,runner=subprocess.run,recover
  runner(['bash','scripts/setup/cloud.sh','--server'],cwd=root,env=env,check=True)
  runner(['bash','scripts/build/server.sh'],cwd=root,env=env,check=True)
  folder=root/('dist/server/linux-'+os.uname().machine)
- if recover:preview(record,folder,host,recover=True)
+ if replace_public_signer is not None:preview(record,folder,host,replace_public_signer=replace_public_signer)
+ elif recover:preview(record,folder,host,recover=True)
  else:preview(record,folder,host) # Verify the signer before any service is stopped.
  return folder
 
@@ -90,16 +105,23 @@ def bundle_info(folder,current,recover=False):
  if actual!=expected:raise ValueError('Offline image archive checksum mismatch')
  return release,info,index
 
-def preview(record,folder,host=None,recover=False):
+def preview(record,folder,host=None,recover=False,replace_public_signer=None):
  if record is None or record['phase'] not in (('installed','installing') if recover else ('installed',)) or record['runtime']!='containers' or record['legacy']:raise ValueError('Upgrade requires an installed inventoried container deployment; native/partial installations are not adopted')
  current=record['docker']['tags']['app'].split(':')[1]
  release,apk,images=bundle_info(folder,current,recover)
  old=validate(record['docker']['settings'])
  existing=(host.path(record['prefix']) if host else pathlib.Path(record['prefix']))/'downloads'
+ replacement=None
+ if replace_public_signer is not None and (recover or not existing.exists()):raise ValueError('Public signer replacement requires a normal upgrade and existing APK metadata')
  if existing.exists():
-  old_signers={verify_android(existing)['signer_sha256']};new_signers={apk['signer_sha256']}
+  installed=verify_android(existing);old_signers={installed['signer_sha256']};new_signers={apk['signer_sha256']}
   if (existing/'legacy').exists():old_signers.add(verify_android(existing/'legacy')['signer_sha256'])
   if (pathlib.Path(folder)/'downloads/legacy').exists():new_signers.add(verify_android(pathlib.Path(folder)/'downloads/legacy')['signer_sha256'])
+  if replace_public_signer is not None:
+   replacement=public_signer_replacement(installed,release,replace_public_signer)
+   if apk['signer_sha256']!=replacement['to_signer'] or apk['signing']!='release' or apk['source_dirty'] or not apk['source_commit']:raise ValueError('Public signer replacement requires the new pinned clean release APK')
+   old_signers.remove(replacement['from_signer'])
+   if replacement['to_signer'] in old_signers:raise ValueError('The new public signer must be separate from the original local signer')
   if not old_signers.issubset(new_signers):raise ValueError('APK signer changed. Supply the matching original-signer compatibility APK; do not uninstall or reset phone pairing')
  if recover:
   if host is None:raise ValueError('Runtime recovery needs the existing host inventory')
@@ -116,7 +138,9 @@ def preview(record,folder,host=None,recover=False):
    with previous.open('rb') as a,candidate.open('rb') as b:
     if hashlib.file_digest(a,'sha256').digest()!=hashlib.file_digest(b,'sha256').digest():raise ValueError('Same-version recovery requires the identical server executable; use a newer compatible bundle')
  new=copy.deepcopy(old);new['images']={role:entry['id'] for role,entry in images.items()}
- return dict(from_version=current,to_version=release['version'],apk_version_code=apk['version_code'],apk_signer=apk['signer_sha256'],apk_sha256=apk['sha256'],recover_runtime=recover,preserve=['database and queued server work','users/password hashes','CA and recovery master key','WireGuard hub key, phone peers and PSKs','management/UDP/API ports and network settings'],management=f"https://{old['lan_ip']}:{old['web_port']}",admin_browser_check_required=ipaddress.ip_address(old['lan_ip']) not in ipaddress.ip_network(old['lan_prefix']),settings=new,tags={role:entry['tag'] for role,entry in images.items()})
+ plan=dict(from_version=current,to_version=release['version'],apk_version_code=apk['version_code'],apk_signer=apk['signer_sha256'],apk_sha256=apk['sha256'],recover_runtime=recover,preserve=['database and queued server work','users/password hashes','CA and recovery master key','WireGuard hub key, phone peers and PSKs','management/UDP/API ports and network settings'],management=f"https://{old['lan_ip']}:{old['web_port']}",admin_browser_check_required=ipaddress.ip_address(old['lan_ip']) not in ipaddress.ip_network(old['lan_prefix']),settings=new,tags={role:entry['tag'] for role,entry in images.items()})
+ if replacement:plan['public_signer_replacement']=replacement
+ return plan
 
 def write(path,data,mode=0o600):
  with tempfile.NamedTemporaryFile(dir=path.parent,prefix='.upgrade-',delete=False) as file:
@@ -146,8 +170,8 @@ def readiness(settings,apk,host):
   except (OSError,ValueError):time.sleep(.2)
  raise ValueError('New TLS service/APK did not become ready')
 
-def apply(host,record,folder,engine=None,health=readiness,recover=False):
- folder=pathlib.Path(folder).resolve();plan=preview(record,folder,host,recover);engine=engine or Engine(runner=host.runner)
+def apply(host,record,folder,engine=None,health=readiness,recover=False,replace_public_signer=None):
+ folder=pathlib.Path(folder).resolve();plan=preview(record,folder,host,recover,replace_public_signer);engine=engine or Engine(runner=host.runner)
  removal.preflight(host,record,False);old=record['docker']['settings'];engine.objects(old)
  if not recover:require_rollback_images(engine,old)
  config=host.path(record['config']);prefix=host.path(record['prefix'])
@@ -243,14 +267,15 @@ def apply(host,record,folder,engine=None,health=readiness,recover=False):
   if stage.exists():shutil.rmtree(stage)
 
 def main():
- parser=argparse.ArgumentParser(description=__doc__);source=parser.add_mutually_exclusive_group(required=True);source.add_argument('--bundle');source.add_argument('--build-from-source',action='store_true',help='With --apply, build the next server bundle using the public APK or the retained custom development signer');parser.add_argument('--config',default='/etc/field-notes');mode=parser.add_mutually_exclusive_group();mode.add_argument('--plan',action='store_true');mode.add_argument('--apply',action='store_true');parser.add_argument('--recover-runtime',action='store_true',help='Repair or upgrade a retained runtime when rollback images are missing, using a verified compatible bundle; never initializes a new workspace');args=parser.parse_args()
+ parser=argparse.ArgumentParser(description=__doc__);source=parser.add_mutually_exclusive_group(required=True);source.add_argument('--bundle');source.add_argument('--build-from-source',action='store_true',help='With --apply, build the next server bundle using the public APK or the retained custom development signer');parser.add_argument('--config',default='/etc/field-notes');mode=parser.add_mutually_exclusive_group();mode.add_argument('--plan',action='store_true');mode.add_argument('--apply',action='store_true');parser.add_argument('--recover-runtime',action='store_true',help='Repair or upgrade a retained runtime when rollback images are missing, using a verified compatible bundle; never initializes a new workspace');parser.add_argument('--replace-public-signer',metavar='RETIRED_SHA256',help='Explicitly replace the retired public signing certificate in a normal verified source upgrade; local signer must be retained');args=parser.parse_args()
+ if args.replace_public_signer is not None and (not args.build_from_source or not args.apply or args.recover_runtime):raise ValueError('--replace-public-signer requires --apply --build-from-source without --recover-runtime')
  host=Host();record=load(host,args.config)
  if args.build_from_source:
   if not args.apply or os.geteuid()!=0:raise ValueError('--build-from-source requires --apply as root; it never creates a fresh installation')
   if record is None or record['phase'] not in (('installed','installing') if args.recover_runtime else ('installed',)) or record['runtime']!='containers':raise ValueError('Complete container-runtime.py check --complete-installation before upgrading')
   removal.preflight(host,record,False)
-  args.bundle=str(build_from_source(host,record,recover=True) if args.recover_runtime else build_from_source(host,record))
- print(json.dumps(preview(record,args.bundle,host,args.recover_runtime),indent=2))
+  args.bundle=str(build_from_source(host,record,recover=args.recover_runtime,replace_public_signer=args.replace_public_signer))
+ print(json.dumps(preview(record,args.bundle,host,args.recover_runtime,args.replace_public_signer),indent=2))
  removal.preflight(host,record,False)
  if not args.apply:return
  if os.geteuid()!=0:raise ValueError('--apply requires root')
@@ -258,7 +283,7 @@ def main():
  try:
   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB);current=load(host,args.config)
   if current!=record:raise ValueError('Installation changed during upgrade preparation')
-  print(json.dumps(apply(host,current,args.bundle,recover=args.recover_runtime),indent=2))
+  print(json.dumps(apply(host,current,args.bundle,recover=args.recover_runtime,replace_public_signer=args.replace_public_signer),indent=2))
  finally:os.close(lock)
 
 if __name__=='__main__':
