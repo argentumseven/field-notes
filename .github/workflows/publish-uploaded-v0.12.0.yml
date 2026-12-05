@@ -1,0 +1,92 @@
+name: Publish verified uploaded Field Notes 0.12.0
+on:
+  push:
+    branches: ['release-upload/v0.12.0']
+permissions:
+  contents: read
+concurrency:
+  group: field-notes-android-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'argentumseven/field-notes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      SOURCE_COMMIT: ba61a164b7b2c2dc5881d8649dce307d615145d2
+      EXPECTED_SHA256: 876d1fbd60f80c8c389fa4908e3092388959f38c2b1ce86e50f72fed5cd46026
+      EXPECTED_SIGNER: 7ec150432a3be92c0f41693c5afd5231dafd9a16bb14cdb69119b6c73eca7c29
+      RELEASE_TAG: v0.12.0
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: payload
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ba61a164b7b2c2dc5881d8649dce307d615145d2
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reconstruct the exact uploaded APK and verify its real signature
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test -z "$(git -C source status --porcelain)"
+          git -C source merge-base --is-ancestor "$SOURCE_COMMIT" refs/remotes/origin/main
+          cat payload/release-upload/part-0 payload/release-upload/part-1 payload/release-upload/part-2 payload/release-upload/part-3 > "$RUNNER_TEMP/uploaded.apk"
+          test "$(stat -c '%s' "$RUNNER_TEMP/uploaded.apk")" = 24320418
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/uploaded.apk" | sha256sum -c -
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          fi
+          python3 -B - <<'PY'
+          import json, os, pathlib, sys
+          sys.path.insert(0, 'source/scripts')
+          from android_artifact import package, verify_signed
+          root=pathlib.Path('source').resolve()
+          release=json.loads((root/'release.json').read_text())
+          output=pathlib.Path(os.environ['RUNNER_TEMP'])/'signed-assets'
+          info=package(pathlib.Path(os.environ['RUNNER_TEMP'])/'uploaded.apk',output,root)
+          assert verify_signed(output,release,public=True)==info
+          assert info['sha256']==os.environ['EXPECTED_SHA256']
+          assert info['signer_sha256']==os.environ['EXPECTED_SIGNER']==release['public_android_signer_sha256']
+          assert info['version']=='0.12.0' and info['version_code']==31 and info['architecture']=='arm64-v8a'
+          assert info['source_commit']==os.environ['SOURCE_COMMIT'] and info['source_dirty'] is False
+          print(json.dumps(info,indent=2))
+          PY
+      - name: Create the exact source tag and publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref="repos/argentumseven/field-notes/git/ref/tags/$RELEASE_TAG"
+          if old=$(gh api "$ref" --jq '.object.sha' 2>"$RUNNER_TEMP/tag.err"); then
+            test "$old" = "$SOURCE_COMMIT"
+          else
+            grep -q 'HTTP 404' "$RUNNER_TEMP/tag.err" || { cat "$RUNNER_TEMP/tag.err" >&2; exit 1; }
+            gh api --method POST repos/argentumseven/field-notes/git/refs -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$SOURCE_COMMIT" --jq '.object.sha'
+          fi
+          test "$(gh api "$ref" --jq '.object.sha')" = "$SOURCE_COMMIT"
+          if git -C source rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
+            test "$(git -C source rev-parse "$RELEASE_TAG^{}")" = "$SOURCE_COMMIT"
+          else
+            git -C source tag "$RELEASE_TAG" "$SOURCE_COMMIT"
+          fi
+          python3 -B source/scripts/publish-android.py --directory "$RUNNER_TEMP/signed-assets" --tag "$RELEASE_TAG" --apply --latest
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          Field Notes 0.12.0 for ARM64 Android/GrapheneOS (Android version code 31).
+
+          The operator has deliberately replaced the unavailable old public signing certificate. Existing phones signed by the retired public certificate cannot update in place; sync pending edits before removing an old installation, and enroll again using the new APK. Original local compatibility-signed phones keep their signer and can update in place.
+
+          See [the guarded migration instructions](https://github.com/argentumseven/field-notes/blob/ba61a164b7b2c2dc5881d8649dce307d615145d2/docs/UPDATES.md#explicit-retirement-of-the-old-public-certificate-in-0120).
+
+          Verify the APK checksum and new public signing certificate. Install the matching server first. No Google services or system VPN slot are required.
+
+          Source: ba61a164b7b2c2dc5881d8649dce307d615145d2
+          EOF
+          gh release edit "$RELEASE_TAG" --repo argentumseven/field-notes --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release view "$RELEASE_TAG" --repo argentumseven/field-notes --json url,isDraft,isPrerelease,assets,tagName
