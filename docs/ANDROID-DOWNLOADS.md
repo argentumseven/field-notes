@@ -15,6 +15,9 @@ Older custom/development installations can have a different signing key. Their
 upgrades preserve that original signer. Android cannot install the public APK
 over another signer without the original private key and a supported signing
 lineage. Do not uninstall, clear storage or reset pairing to work around this.
+The explicitly authorized 0.12.0 retirement of the lost public signing key is
+covered in [UPDATES.md](UPDATES.md#explicit-retirement-of-the-old-public-certificate-in-0120).
+The original local compatibility signer is not retired.
 
 The Linux server bundle includes its matching signed ARM64 Android APK. On your
 PC, open the trusted management URL. **Download APK**
