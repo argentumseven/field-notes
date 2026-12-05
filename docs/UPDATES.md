@@ -152,11 +152,45 @@ APK was a development build, keep that key for its updates too. Changing from
 chosen operator key is for new installations unless it matches the existing
 certificate. Lost signing keys cannot be reconstructed from an APK or phone.
 
-The phone checks its own installed certificate, and a server upgrade refuses a
+The phone checks its own installed certificate, and a normal server upgrade refuses a
 changed signer when an earlier server APK bundle is present. The release workflow
 also requires a stable configured operator keystore. It never publishes a newly
 generated ephemeral signer. Neither a password reset nor a server restart rotates
 phone keys.
+
+### Explicit retirement of the old public certificate in 0.12.0
+
+The previous public signing private key is unavailable. The operator replaced
+its public certificate `e5d93fbb7b98f02f94a3ed6c35ce35e64d07d4adadcc698fa7b0099c8e0fb488` with
+`7ec150432a3be92c0f41693c5afd5231dafd9a16bb14cdb69119b6c73eca7c29` for 0.12.0. These are public fingerprints, not private keys.
+The local compatibility signer remains unchanged. This is an explicitly
+authorized exception, not a relaxation of normal signer checks.
+
+Before retiring the public signer, sync and confirm all pending edits on
+affected phones. After verifying that the new public release is available,
+an operator with a healthy retained installation and rollback images can run:
+
+```sh
+cd /usr/local/src/field-notes
+git switch main
+git pull --ff-only origin main
+python3 scripts/upgrade-server.py --apply --build-from-source \
+  --replace-public-signer e5d93fbb7b98f02f94a3ed6c35ce35e64d07d4adadcc698fa7b0099c8e0fb488
+```
+
+The upgrader requires the installed primary certificate to be the exact retired
+one, the new primary APK to match the distinct pinned release certificate, and
+any original compatibility signer to remain available. It verifies the APK
+before stopping any service, backs up the existing installation, and retains the
+server database, accounts, CA, network settings and peer keys. It refuses
+recovery mode and same-version replacement. Routine later upgrades omit the
+exception flag.
+
+Phones using the old public certificate cannot update in place without its
+private key. Once their work is synced, follow the documented revoke/uninstall
+and fresh enrollment process using the new verified public APK. Do not remove
+an installation with unsynced work. Phones using the original local compatibility
+certificate continue to update in place without re-enrollment.
 
 ## How `main` reaches the phone
 
