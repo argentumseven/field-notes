@@ -292,6 +292,54 @@ class Upgrade(unittest.TestCase):
   data=json.loads((installed/'android.json').read_text());data['signer_sha256']='b'*64;(installed/'android.json').write_text(json.dumps(data));(installed/'field-notes.apk.signer.txt').write_text('Signer #1 certificate SHA-256 digest: '+'b'*64+'\n')
   with self.assertRaisesRegex(ValueError,'APK signer changed'):upgrade.preview(self.host.record,self.folder,self.host)
   self.assertFalse(self.engine.calls)
+ def rewrite_test_signer(self,folder,signer,public=False):
+  info_path=folder/'android.json';info=json.loads(info_path.read_text());info['signer_sha256']=signer
+  if public:info.update(signing='release',source_commit='9'*40,source_dirty=False)
+  info_path.write_text(json.dumps(info));(folder/'field-notes.apk.signer.txt').write_text('Signer #1 certificate SHA-256 digest: '+signer+'\n')
+ def migration_fixture(self,legacy=True):
+  import shutil
+  target=self.folder/'downloads';installed=self.host.path(self.host.record['prefix']+'/downloads');shutil.copytree(target,installed)
+  self.rewrite_test_signer(installed,upgrade.RETIRED_PUBLIC_SIGNER,public=True)
+  self.rewrite_test_signer(target,'b'*64,public=True)
+  manifest=self.folder/'release.json';release=json.loads(manifest.read_text());release['public_android_signer_sha256']='b'*64;manifest.write_text(json.dumps(release))
+  if legacy:
+   for folder in (target,installed):
+    legacy_dir=folder/'legacy';legacy_dir.mkdir()
+    for name in artifacts.android_artifact.FILES:shutil.copy2(folder/name,legacy_dir/name)
+    self.rewrite_test_signer(legacy_dir,'c'*64)
+  return installed,target
+ def test_explicit_retired_public_signer_replacement_preserves_legacy_and_refuses_default(self):
+  installed,target=self.migration_fixture()
+  with self.assertRaisesRegex(ValueError,'APK signer changed'):upgrade.preview(self.host.record,self.folder,self.host)
+  with self.assertRaisesRegex(ValueError,'recorded retired public'):upgrade.preview(self.host.record,self.folder,self.host,replace_public_signer='a'*64)
+  plan=upgrade.preview(self.host.record,self.folder,self.host,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+  self.assertEqual(plan['public_signer_replacement']['from_signer'],upgrade.RETIRED_PUBLIC_SIGNER);self.assertEqual(plan['public_signer_replacement']['to_signer'],'b'*64)
+  self.assertEqual(plan['apk_signer'],'b'*64);self.assertFalse(self.engine.calls)
+  import shutil;shutil.rmtree(target/'legacy')
+  with self.assertRaisesRegex(ValueError,'APK signer changed'):upgrade.preview(self.host.record,self.folder,self.host,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+  self.assertFalse(self.engine.calls)
+ def test_public_signer_replacement_requires_pinned_clean_release_for_exact_retired_signer(self):
+  installed,target=self.migration_fixture(legacy=False)
+  self.rewrite_test_signer(target,'d'*64,public=True)
+  with self.assertRaisesRegex(ValueError,'new pinned clean release'):upgrade.preview(self.host.record,self.folder,self.host,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+  self.rewrite_test_signer(target,'b'*64,public=True);self.rewrite_test_signer(installed,'d'*64,public=True)
+  with self.assertRaisesRegex(ValueError,'recorded retired public'):upgrade.preview(self.host.record,self.folder,self.host,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+  self.assertFalse(self.engine.calls)
+ def test_source_migration_uses_existing_legacy_private_key_and_never_needs_retired_public_key(self):
+  self.migration_fixture()
+  tools=pathlib.Path(self.tmp.name)/'tools';key=tools/'android-user/debug.keystore';key.parent.mkdir(parents=True);key.write_bytes(b'original local signing fixture')
+  calls=[]
+  with mock.patch.dict(os.environ,{'FIELD_NOTES_TOOLS':str(tools)}),mock.patch.object(upgrade,'preview',return_value={}) as preview:
+   folder=upgrade.build_from_source(self.host,self.host.record,self.folder,lambda *a,**k:calls.append((a,k)),engine=self.engine,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+  self.assertEqual(calls[1][1]['env']['FIELD_NOTES_ANDROID_LEGACY_SIGNER'],'c'*64);self.assertEqual(calls[1][1]['env']['FIELD_NOTES_ANDROID_LEGACY_KEYSTORE'],str(key))
+  self.assertEqual(key.read_bytes(),b'original local signing fixture');preview.assert_called_once_with(self.host.record,folder,self.host,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+ def test_source_public_only_migration_does_not_request_a_lost_private_key(self):
+  self.migration_fixture(legacy=False);calls=[]
+  with mock.patch.dict(os.environ,{'FIELD_NOTES_TOOLS':str(pathlib.Path(self.tmp.name)/'empty-tools')}),mock.patch.object(upgrade,'preview',return_value={}) as preview:
+   folder=upgrade.build_from_source(self.host,self.host.record,self.folder,lambda *a,**k:calls.append((a,k)),engine=self.engine,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+  self.assertNotIn('FIELD_NOTES_ANDROID_LEGACY_KEYSTORE',calls[1][1]['env']);self.assertNotIn('FIELD_NOTES_ANDROID_LEGACY_SIGNER',calls[1][1]['env'])
+  preview.assert_called_once_with(self.host.record,folder,self.host,replace_public_signer=upgrade.RETIRED_PUBLIC_SIGNER)
+
  def test_old_image_inventory_is_scoped_for_later_uninstall(self):
   self.execute();record=json.loads(self.host.path(self.host.record['config']+'/installation.json').read_text())
   history=upgrade.removal.historical_images(self.host,record);self.assertEqual(history,[self.host.record['docker']])
