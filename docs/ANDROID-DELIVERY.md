@@ -101,8 +101,10 @@ never include task notes, images or credentials. Screen lock/known invalid
 sessions request redaction; immediate erasure of launcher-held copies cannot be
 guaranteed. Widgets are local to the profile hosting them. Notification
 forwarding does not copy a widget into another profile. To use a widget there,
-install and separately enroll Field Notes there, with independent keys. Choose
-one instance to sound reminders if duplicate notifications are undesirable.
+install Field Notes there and pair it with **Add Android profile** on the phone's
+row in Management. It gets independent keys, appears under the phone and starts
+with periodic sync and reminders off, so only one instance sounds reminders
+unless you turn them on there ([ENROLLMENT.md](ENROLLMENT.md#additional-android-profiles-on-one-phone)).
 
 ## Revoke and uninstall
 

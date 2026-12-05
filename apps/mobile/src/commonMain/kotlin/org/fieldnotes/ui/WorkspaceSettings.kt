@@ -48,6 +48,7 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
                 when(facet) {
                     SettingsFacet.REMINDERS->{
                         Text("These settings control whether this phone can schedule and show your saved reminders. They do not change task dates or send reminders to other people.")
+                        state.cache.companion?.let{CompanionNote(it,if(prefs.reminders)"Reminders are on in this profile. If the phone's main profile also shows them, each one rings twice; turn them off in one of the two." else "Reminders start off in this profile so the same alert does not ring twice. Turn them on here if you mainly use this profile, and off in the main profile.")}
                         SettingSwitch("Task and calendar reminders","Turn on reminders saved on your items, including repeating nudges without a due date. Cached reminders also work offline.",prefs.reminders){val p=prefs.copy(reminders=it);model.launch{model.preferences(p);background(p)}}
                         if(device.androidDelivery){
                             if(device.warning.isNotBlank())OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("What needs attention",style=MaterialTheme.typography.titleSmall);Text(device.warning)}}
@@ -104,6 +105,7 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
                         SecondaryButton(onClick={select(SettingsFacet.WIDGETS)}){Text("Widget visibility ›")}
                     }
                     SettingsFacet.CONNECTION->{
+                        state.cache.companion?.let{CompanionNote(it,"This profile started with periodic checks and no live connection, so the phone's main profile does the frequent work once. Field Notes only pulls from your server, so nothing needs to stay connected here.")}
                         ConnectionControls(model,state)
                         Text("Server: ${state.cache.config?.text("endpoint")}")
                         SecondaryButton(onClick=endpoint){Text("Edit server endpoint")}
@@ -122,12 +124,23 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
                     SettingsFacet.ACCOUNT->{
                         val actor=state.cache.snapshot?.actor
                         Text("${actor?.name.orEmpty()} · ${actor?.role.orEmpty()}")
+                        state.cache.companion?.let{Text("Android profile: ${it.label}. It has its own key and pairing; revoking it leaves the phone's other profiles paired.",style=MaterialTheme.typography.bodySmall)}
                         Text("Removing this installation is different from updating the app. Updates keep your pairing and saved edits.")
                         if(device.androidDelivery)SecondaryButton(onClick=remove,dangerous=true){Text("Revoke this installation and uninstall")}
                     }
                 }
                 Spacer(Modifier.height(20.dp))
             }}
+        }
+    }
+}
+
+/** Explains the defaults of an additional Android profile; never hides a control. */
+@Composable internal fun CompanionNote(companion:CompanionProfile,text:String) {
+    Card(Modifier.fillMaxWidth().testTag("companion-note"),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer.copy(alpha=0.55f))) {
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(companion.label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+            Text(text,style=MaterialTheme.typography.bodySmall)
         }
     }
 }

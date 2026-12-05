@@ -821,10 +821,11 @@ async fn revoke_device(
     State(app): State<App>,
     h: HeaderMap,
     Path(id): Path<String>,
+    Json(input): Json<Value>,
 ) -> Result<Json<Value>, Fault> {
     let token = credential(&h, false)?;
     Ok(Json(
-        blocking(app, move |s| s.enrollment_revoke(&token, &id)).await?,
+        blocking(app, move |s| s.enrollment_revoke(&token, &id, input)).await?,
     ))
 }
 async fn claim(

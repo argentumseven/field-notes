@@ -3,10 +3,15 @@ use super::*;
 
 impl Store {
     pub fn tunnel_invitation(&mut self, token: &str, input: Value) -> Result<Value> {
-        fields(&input, &["user_id", "public_key"])?;
+        fields(
+            &input,
+            &["user_id", "public_key", "companion_of", "profile"],
+        )?;
         let user = text(&input, "user_id", 36)?;
         let public = text(&input, "public_key", 44)?;
         canonical_key(&public)?;
+        // Optional: another Android profile on an already paired phone.
+        let companion = companion_request(&input)?;
         let actor = self.enrollment_admin(token, &user)?;
         let network = self
             .network
@@ -33,6 +38,9 @@ impl Store {
                 && device.expires > now()
                 && device.data["issued_invitation"].is_object()
             {
+                if CompanionRequest::from_stored(&device.data) != companion {
+                    return fail(409, "This key already has a pending invitation for a different profile. Let it expire or revoke it first.");
+                }
                 let issued = &device.data["issued_invitation"];
                 let mut result = invitation_image(
                     issued["id"]
@@ -63,6 +71,10 @@ impl Store {
             } else {
                 return fail(409, "This phone key already has a binding. Keep active pairings; revoke and remove an unused binding before issuing a replacement.");
             }
+        }
+        if let Some(companion) = &companion {
+            // Inside the immediate transaction, so the per-phone limit holds.
+            self.check_companion_parent(companion, &user)?;
         }
         let count: i64 = self.db.query_row(
             "SELECT COUNT(*) FROM devices WHERE user_id=? AND state NOT IN ('revoked','expired')",
@@ -120,7 +132,13 @@ impl Store {
         tunnel.as_object_mut().unwrap().remove("ca_pem");
         tunnel["public_key"] = json!(public);
         let invitation = json!({"version":2,"url":format!("{}/api/enrollment",network.api),"ca":network.ca_pem,"token":raw,"user":name,"role":role,"expires":expires,"tunnel":tunnel});
-        let data = json!({"config":config,"activation_secret":activation,"activation_until":expires,"role":role,"tunnel_enrollment":true,"issued_invitation":{"id":invitation_id,"payload":invitation}});
+        let mut data = json!({"config":config,"activation_secret":activation,"activation_until":expires,"role":role,"tunnel_enrollment":true,"issued_invitation":{"id":invitation_id,"payload":invitation}});
+        let mut details = json!({"expires":expires,"transport":"wireguard","device_id":device_id});
+        if let Some(companion) = &companion {
+            // The invitation payload stays unchanged for older APKs.
+            data["companion"] = companion.stored();
+            details["companion_of"] = json!(companion.phone);
+        }
         let mut result = invitation_image(&invitation_id, &invitation)?;
         result["device_id"] = json!(device_id);
         let encrypted = self.vault.seal(
@@ -160,12 +178,7 @@ impl Store {
                 sealed
             ],
         )?;
-        self.audit(
-            &actor,
-            "device.invite",
-            &user,
-            &json!({"expires":expires,"transport":"wireguard","device_id":device_id}),
-        )?;
+        self.audit(&actor, "device.invite", &user, &details)?;
         tx.commit()?;
         // Publication failure leaves a durable reservation. A retry must never
         // create a second identity or release an address before root removes it.
@@ -316,7 +329,7 @@ mod tests {
             s.tunnel_invitation(&owner, next.clone()).unwrap_err().0,
             409
         );
-        s.enrollment_revoke(&owner, id).unwrap();
+        s.enrollment_revoke(&owner, id, json!({})).unwrap();
         ack(&s);
         s.reconcile_peers().unwrap();
         assert_eq!(

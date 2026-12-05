@@ -114,7 +114,9 @@ class Workspace(
         val activation = request("/api/device/activate", obj("id" to current.id.j(), "activation_secret" to current.activationSecret!!.j()), token = null)
         val actor = WireJson.decodeFromJsonElement<Actor>(activation.getValue("actor"))
         check(actor.name == invitation.user && actor.role == invitation.role) { "Activated account does not match your invitation." }
-        rememberEnrollment { it.copy(token = activation.text("token"), enrollment = null) }
+        // Another Android profile on a paired phone starts with low-traffic defaults.
+        val companion = companionProfile(activation["companion"])
+        rememberEnrollment { it.copy(token = activation.text("token"), enrollment = null).withCompanion(companion) }
         _state.update { it.copy(needsLogin = false, error = null) }
         } catch(e:ApiError){
             if(e.status in setOf(400,401,403,404,409,410,422))pauseConnection()

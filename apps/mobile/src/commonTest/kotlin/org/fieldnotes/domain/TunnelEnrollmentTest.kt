@@ -18,7 +18,7 @@ private class TunnelVault:Vault {
     override suspend fun clearImages(){}
 }
 private class TunnelTransport:Transport {
-    var lostClaim=true;var ready=false;var lostActivation=true;var stopped=false
+    var lostClaim=true;var ready=false;var lostActivation=true;var stopped=false;var companion:JsonObject?=null
     val requests=mutableListOf<Pair<String,JsonObject?>>();var configured:JsonObject?=null
     val actor=Actor("u","Alex","member","session")
     override suspend fun keys()=obj("private_key" to fixtureKey(9).j(),"public_key" to fixtureKey(1).j())
@@ -31,7 +31,7 @@ private class TunnelTransport:Transport {
         val data=when(path) {
             "/api/enrollment/claim"->{if(lostClaim){lostClaim=false;error("Lost claim reply")};obj("id" to "11111111-1111-4111-8111-111111111111".j(),"verification" to "1234ABCD".j(),"state" to "pending_approval".j())}
             "/api/enrollment/status"->{val fields=mutableMapOf<String,JsonElement>("user" to "Alex".j(),"role" to "member".j(),"state" to (if(ready)"ready" else "pending_approval").j());if(ready){fields["configuration"]=JsonObject(configured!!-"private_key");fields["activation_secret"]="receipt".j()};JsonObject(fields)}
-            "/api/device/activate"->{if(lostActivation){lostActivation=false;error("Lost activation reply")};obj("token" to "phone-session".j(),"actor" to WireJson.encodeToJsonElement(actor))}
+            "/api/device/activate"->{if(lostActivation){lostActivation=false;error("Lost activation reply")};JsonObject(mapOf("token" to "phone-session".j(),"actor" to WireJson.encodeToJsonElement(actor))+(companion?.let{mapOf("companion" to it)}?:emptyMap()))}
             "/api/enrollment/cancel"->obj("canceled" to JsonPrimitive(true))
             else->error("Unexpected enrollment route")
         }
@@ -61,6 +61,21 @@ class TunnelEnrollmentTest {
         transport.ready=true;assertFails { m.advanceEnrollment() };assertEquals("receipt",vault.cache.enrollment!!.activationSecret);assertNotNull(vault.cache.config)
         m=model();m.initialize();m.advanceEnrollment();assertNull(vault.cache.enrollment);assertEquals("phone-session",vault.cache.token);assertEquals(keys,vault.cache.keys)
         assertTrue(transport.requests.all { it.first.startsWith("/api/enrollment/")||it.first=="/api/device/activate" })
+        // An ordinary phone keeps the normal defaults and no profile label.
+        assertNull(vault.cache.companion);assertEquals(Preferences(),vault.cache.preferences)
+    }
+    @Test fun anotherAndroidProfileLearnsItsLabelAtActivationAndStartsQuiet()=runTest {
+        val vault=TunnelVault();val transport=TunnelTransport().apply { lostClaim=false;ready=true;companion=obj("profile" to "Work".j(),"phone" to "Pixel".j()) }
+        fun model()=Workspace(transport,vault,{"11111111-1111-4111-8111-111111111111"},backgroundScope)
+        var m=model();m.initialize();m.beginEnrollment(tunnelInvite(),"Work profile")
+        // Lost activation reply: nothing is applied until the replayed receipt arrives.
+        assertFails { m.advanceEnrollment() };assertNull(vault.cache.companion);assertTrue(vault.cache.preferences.liveUpdates)
+        m=model();m.initialize();m.advanceEnrollment()
+        assertEquals(CompanionProfile("Work","Pixel"),vault.cache.companion)
+        val prefs=vault.cache.preferences
+        assertFalse(prefs.liveUpdates);assertTrue(prefs.backgroundSync);assertFalse(prefs.reminders)
+        assertEquals("periodic",backgroundUpdateMode(prefs))
+        assertEquals(Preferences().copy(liveUpdates=false,reminders=false),prefs)
     }
     @Test fun wrongPhoneKeyCannotPersistClaimOrContactTheNetwork()=runTest {
         val vault=TunnelVault();val transport=TunnelTransport();val m=Workspace(transport,vault,{"11111111-1111-4111-8111-111111111111"},backgroundScope);m.initialize()

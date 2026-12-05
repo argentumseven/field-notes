@@ -3189,3 +3189,10 @@ select:not([multiple]):disabled {
 :where(details:not(.nav-group):not(.create-menu))[open] > summary::before {
   transform: none;
 }
+
+/* Android profiles (companions) sit indented under their phone. */
+.item-row.device-profile {
+  margin-left: var(--space-6);
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--accent-bg);
+}

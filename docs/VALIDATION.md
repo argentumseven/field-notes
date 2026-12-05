@@ -1,5 +1,105 @@
 # Implementation and validation record
 
+## Widget sync, meals and groceries, design system v3 and Android profiles — development branch, 2026-12-05
+
+Unreleased work on `claude/quirky-lovelace-cfn9y4`. No version number, APK,
+bundle, release or deployment was produced. Nothing here was checked on a
+physical phone or a live home server.
+
+What changed:
+- **Widget sync.**
+  - A widget's sync button records the request first and every widget footer
+    shows "Syncing with home…" and then the outcome.
+  - Widget timeouts no longer raise delivery-health alerts.
+  - Workspace start-up no longer opens the tunnel.
+  - Live updates poll adaptively by screen and activity state.
+  - Periodic mode does one catch-up on unlock.
+- **Meals and groceries.**
+  - The week planner has meal slots.
+  - A meal keeps its own copy of the recipe's ingredients (`recipe_id`,
+    `meal_ingredients`, feature `meal-groceries-v1`).
+  - Grocery suggestions are derived on each device and never written on their
+    own; "Have it" lasts a week, per phone.
+- **Design system v3.**
+  - One control height per platform: 40px web, 48dp Android.
+  - Rounded menus with a check on the current choice; drawn chevrons and icons.
+  - One selected style everywhere.
+  - Grouped Android drawer. See [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
+- **Android profile companions** (feature `profile-companions-v1`).
+  - Field Notes in another Android profile pairs under its phone: same account,
+    an active non-companion phone, at most eight live profiles.
+  - The invitation format is unchanged; the link is sealed in the device record
+    and reported in the activation reply.
+  - Revoking a phone with live profiles requires `include_companions`.
+  - A new companion starts with periodic sync, no live updates and reminders
+    off. See [ENROLLMENT.md](ENROLLMENT.md#additional-android-profiles-on-one-phone).
+
+### Automated checks (run in the development container)
+
+- **Rust.**
+  - `cargo test` passes (29 tests). Among them, five companion tests
+    cover:
+    - same-account, active-phone and no-nesting rules, input bounds;
+    - the unchanged invitation keys, and that changing a pending profile is
+      refused;
+    - the eight-profile limit, with no row left behind after a refusal;
+    - the explicit cascade choice: 409 without it, 400 for a malformed one,
+      revoke-only-this-profile, keep-profiles, cascade including pending
+      invitations;
+    - audit rows, addresses released only after host acknowledgement, and a
+      revoked phone refusing new profiles;
+    - owner/admin authorization and reauthentication;
+    - a store reopened from disk keeping the sealed link, the activation
+      replay and the cascade guard.
+  - `cargo clippy --all-targets` reports only an "items after a test module"
+    warning in `store/meals.rs` that predates this branch.
+- **Node.**
+  - `npm test` passes 143 tests, including a route-level companion test.
+    The fixture cannot complete a real tunnel claim, so it marks the phone row
+    active in SQLite; the Rust tests cover the real claim and activation.
+- **Chromium browser suite** (`npm run test:browser`, Playwright with the
+  installed Chromium) passes 45 tests, including:
+  - Management grouping a profile under its phone;
+  - the revoke dialog keeping its choice empty until answered.
+
+  Other notes on this run:
+  - The QR round trip used a ZXing core 3.5.3 jar, accepted only after it
+    matched the SHA-256 committed in `verification-metadata.xml`.
+  - The radius assertion now compares against the `--control-radius` token
+    (10px since design system v3) instead of a fixed 8px.
+- **Web control heights:** measured at 40px in Chromium on Calendar, Meals,
+  meal detail, Lists, a groceries list, Tasks, Focus and Management.
+- **Shared Kotlin.**
+  - Compiled with the pinned Kotlin 2.1.21 compiler and Compose 1.8.2 desktop
+    jars outside Gradle. Every jar was fetched and accepted only on a match with
+    `verification-metadata.xml`.
+  - All 173 `commonTest` checks pass on the JVM, including `CompanionTest` and
+    the companion activation case in `TunnelEnrollmentTest`.
+  - 23 of the 24 `hostTest` checks pass (Compose UI interaction, goldens,
+    portable archive and cipher).
+  - `NativeStackTest` was not run. It needs `scripts/test-native-client.mjs`
+    and the JNI WireGuard library.
+- **Phone screens:** rendered with Compose Desktop at 412×915dp and density
+  2.625 for review only. These are not Android renders.
+
+### Not verified
+
+- **Android build.**
+  - `androidMain` and the APK were not compiled, so the widget, worker and
+    foreground-service changes in `androidMain` are unchecked by any compiler
+    here. The Gradle build stops at
+    dependency verification: the Kotlin serialization plugin marker POM's
+    downloaded checksum differs from the committed one.
+  - The verification metadata was not changed and the check was not bypassed.
+  - Instrumented tests, lint and the APK checks are therefore unrun.
+- **Physical devices:**
+  - widget refresh timing and battery use;
+  - pairing a second Android profile on GrapheneOS;
+  - duplicate-reminder behaviour across profiles;
+  - all screens on a device or emulator.
+- **Deployment:** no live home-server installation, upgrade or WireGuard
+  host-helper run.
+
 ## 0.11.11 Android sound-resource repair — 2026-11-16
 
 Inspection of the released 0.11.10 APK found AAPT had ZIP-deflated all 168

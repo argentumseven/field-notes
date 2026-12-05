@@ -155,6 +155,47 @@ through a file descriptor rather than command arguments. The content process
 has no shell/network administration endpoint or NET_ADMIN capability. Root spool,
 WireGuard config and the host disk still contain key material and require protection.
 
+## Additional Android profiles on one phone
+
+A phone can run Field Notes in more than one Android profile: the main profile
+plus, for example, a work profile or GrapheneOS secondary users. Android keeps
+each profile's apps and data apart, so each profile is its own installation with
+its own WireGuard key, /32 address, invitation and session. In **Management →
+Devices**, choose **Add Android profile** on the phone's row. Then paste the
+public key shown by Field Notes in that profile and give the profile a short
+name, such as "Work". The phone shows its profiles indented beneath it.
+
+- **Who and how many.** A profile uses the same account as its phone, and the
+  phone must already be active. A profile cannot have profiles of its own. A
+  phone holds at most eight live profiles; revoking one frees a place. The
+  limit is checked inside the issuing transaction, and profiles still count
+  toward the account's device limit.
+- **What the phone receives.** The invitation and QR format are unchanged, so
+  an older APK can still pair. The server keeps the link in the encrypted
+  device record and reports the profile name and phone name once, in the
+  activation reply. Older APKs ignore that field.
+- **Defaults on the new profile.** When an installation first learns that it is
+  a profile, it switches off live updates and reminders and keeps periodic
+  catch-up checks. That way the main profile does the frequent work once, and
+  the same alert does not ring twice. Settings explains these defaults in
+  Connection and Reminders, and both stay switchable. Later activations keep
+  whatever the person has chosen since.
+- **Revoking.** A profile can be revoked on its own; the phone and its other
+  profiles keep working. Revoking a phone that still has live profiles needs
+  an explicit choice, and the server rejects a request without one (409):
+  - *Revoke them too*, for a lost or retired phone.
+  - *Keep them paired*, when only the main profile's installation is going
+    away.
+- **After revoking.** Each revoked profile follows the ordinary rules: its
+  address is released only after a fresh root acknowledgement of peer removal,
+  and **Remove inactive pairing** is required before its key can be reused. A
+  phone's own sign-out (**Revoke this installation**) affects only that
+  installation.
+
+Nothing tracks which profile is in use. Field Notes pulls from the server and
+never pushes to phones, so there is no foreground profile or focus to
+coordinate. Each profile simply syncs when its own schedule says so.
+
 ## Camera and QR image import (0.4.0)
 
 New managers render a compact QR containing the same pinned CA, expiring token,

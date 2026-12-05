@@ -40,6 +40,8 @@ val Snapshot.basis get() = Basis(epoch, generation)
     val history:HistoryCache? = null,
     val recoveryPending:RecoveryIntent? = null,
     val recoveryNotice:String = "",
+    /** Set when this installation is another Android profile on a paired phone. */
+    val companion:CompanionProfile? = null,
 )
 data class WorkspaceState(val cache: Cache = Cache(), val ready: Boolean = false, val syncing: Boolean = false, val online: Boolean = false, val needsLogin: Boolean = false, val error: String? = null, val connectionPaused:Boolean = false,val problem:String?=null,val contactAt:Long=0,val refreshPending:Boolean=false,val clockWarning:String?=null)
 data class Reply(val status: Int, val body: String = "", val binary: String? = null)

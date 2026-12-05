@@ -119,6 +119,10 @@ Select a screenshot to see it at full size.
   Default-on private background connection and cached task/calendar alerts without
   Google services. [GrapheneOS profile/sound setup](docs/ANDROID-DELIVERY.md),
   delayed profile test and revoke/uninstall flow; Android scheduling limits apply.
+- Additional Android profiles on one phone (work profile, GrapheneOS secondary
+  users) pair as companions: own keys and address, grouped under the phone,
+  up to eight per phone, quiet defaults, and an explicit choice when revoking
+  the phone. [Enrollment](docs/ENROLLMENT.md#additional-android-profiles-on-one-phone).
 - Keystore/AES-GCM local vault, optional device credential UI lock, screenshot protection,
   scoped image picker, offline QR scanner, no analytics/runtime CDN/FCM/Play services.
 

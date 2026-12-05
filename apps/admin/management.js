@@ -27,6 +27,111 @@ function deviceSignOutField() {
     required: false,
   };
 }
+/** "Work profile"; a name that already ends in "profile" is kept as typed. */
+function profileTitle(name) {
+  return /profile$/i.test(name) ? name : name + " profile";
+}
+/** Shows a single-use invitation as a QR code with a copyable fallback, and
+ * clears it from the page when the dialog closes or the invitation expires. */
+async function showInvitation(invite, subject) {
+  const waiting = formDialog(
+    "Scan on this phone",
+    subject +
+      " · expires " +
+      new Date(invite.expires * 1000).toLocaleTimeString() +
+      ". The phone connects through its restricted WireGuard tunnel. It cannot access management. Then enter its displayed code in Approve.",
+    [],
+    async () => {},
+    "Done",
+  );
+  const dialog = $("#dialog"),
+    material = el("div", "invitation-material"),
+    picture = el("img", "invite-qr"),
+    status = el("p", "muted"),
+    manual = el("details"),
+    text = input("Invitation text", invite.code, "textarea");
+  dialog.classList.add("invitation-dialog");
+  picture.alt = "Private single-use enrollment invitation";
+  // Avoid fractional-width modules, especially on small screens. The
+  // encoder uses exactly eight source pixels per module including quiet zone.
+  const sizeQr = () => {
+    if (!picture.naturalWidth) return;
+    const modules = picture.naturalWidth / 8;
+    const pixels =
+      Math.floor(
+        Math.min(800, Math.max(300, innerHeight - 280), material.clientWidth) /
+          modules,
+      ) * modules;
+    picture.style.width = pixels + "px";
+    // Center with an integer offset too: a half-pixel origin blurs a
+    // one-pixel module even when its width is an exact integer multiple.
+    picture.style.marginLeft =
+      Math.floor((material.clientWidth - pixels) / 2) + "px";
+    picture.style.transform = "none";
+    const bounds = picture.getBoundingClientRect();
+    picture.style.transform = `translate(${Math.round(bounds.left) - bounds.left}px, ${Math.round(bounds.top) - bounds.top}px)`;
+  };
+  const resize = new ResizeObserver(sizeQr);
+  resize.observe(material);
+  picture.addEventListener("load", sizeQr, { once: true });
+  text.node.readOnly = true;
+  text.node.spellcheck = false;
+  text.node.rows = 4;
+  manual.append(el("summary", "", "Can’t scan? Paste the invitation instead"));
+  addField(manual, text);
+  const unavailable = () => {
+    picture.remove();
+    status.textContent =
+      "The QR image could not be displayed. Copy the invitation below and paste it into Field Notes on the phone.";
+    manual.open = true;
+  };
+  picture.addEventListener("error", unavailable, { once: true });
+  if (invite.qr_png) picture.src = invite.qr_png;
+  else unavailable();
+  const copy = button(
+    "Copy invitation",
+    async () => {
+      if (Date.now() >= invite.expires * 1000) return;
+      try {
+        await navigator.clipboard.writeText(invite.code);
+        notice("Invitation copied. Treat it as a temporary secret.");
+      } catch {
+        manual.open = true;
+        text.node.focus();
+        text.node.select();
+        notice(
+          "Clipboard access was blocked. Copy the selected invitation text.",
+        );
+      }
+    },
+    "quiet",
+  );
+  material.append(status);
+  if (invite.qr_png) material.append(picture);
+  material.append(copy, manual);
+  $("#dialog-body").append(material);
+  const expiry = setTimeout(
+    () => {
+      picture.remove();
+      copy.disabled = true;
+      text.node.value = "";
+      manual.remove();
+      status.textContent = "";
+      $("#dialog-body p").textContent =
+        "This invitation has expired. Close this dialog and create a fresh one.";
+    },
+    Math.max(0, invite.expires * 1000 - Date.now()),
+  );
+  try {
+    await waiting;
+  } finally {
+    clearTimeout(expiry);
+    resize.disconnect();
+    text.node.value = "";
+    material.remove();
+    dialog.classList.remove("invitation-dialog");
+  }
+}
 function confirmedPassword(values) {
   if (values.new_password !== values.confirmation)
     throw Error("New passwords do not match.");
@@ -351,110 +456,7 @@ async function renderAdmin() {
           },
           "Create invitation",
         );
-        const waiting = formDialog(
-          "Scan on this phone",
-          invite.user +
-            " · " +
-            invite.role +
-            " · expires " +
-            new Date(invite.expires * 1000).toLocaleTimeString() +
-            ". The phone connects through its restricted WireGuard tunnel. It cannot access management. Then enter its displayed code in Approve.",
-          [],
-          async () => {},
-          "Done",
-        );
-        const dialog = $("#dialog"),
-          material = el("div", "invitation-material"),
-          picture = el("img", "invite-qr"),
-          status = el("p", "muted"),
-          manual = el("details"),
-          text = input("Invitation text", invite.code, "textarea");
-        dialog.classList.add("invitation-dialog");
-        picture.alt = "Private single-use enrollment invitation";
-        // Avoid fractional-width modules, especially on small screens. The
-        // encoder uses exactly eight source pixels per module including quiet zone.
-        const sizeQr = () => {
-          if (!picture.naturalWidth) return;
-          const modules = picture.naturalWidth / 8;
-          const pixels =
-            Math.floor(
-              Math.min(
-                800,
-                Math.max(300, innerHeight - 280),
-                material.clientWidth,
-              ) / modules,
-            ) * modules;
-          picture.style.width = pixels + "px";
-          // Center with an integer offset too: a half-pixel origin blurs a
-          // one-pixel module even when its width is an exact integer multiple.
-          picture.style.marginLeft =
-            Math.floor((material.clientWidth - pixels) / 2) + "px";
-          picture.style.transform = "none";
-          const bounds = picture.getBoundingClientRect();
-          picture.style.transform = `translate(${Math.round(bounds.left) - bounds.left}px, ${Math.round(bounds.top) - bounds.top}px)`;
-        };
-        const resize = new ResizeObserver(sizeQr);
-        resize.observe(material);
-        picture.addEventListener("load", sizeQr, { once: true });
-        text.node.readOnly = true;
-        text.node.spellcheck = false;
-        text.node.rows = 4;
-        manual.append(
-          el("summary", "", "Can’t scan? Paste the invitation instead"),
-        );
-        addField(manual, text);
-        const unavailable = () => {
-          picture.remove();
-          status.textContent =
-            "The QR image could not be displayed. Copy the invitation below and paste it into Field Notes on the phone.";
-          manual.open = true;
-        };
-        picture.addEventListener("error", unavailable, { once: true });
-        if (invite.qr_png) picture.src = invite.qr_png;
-        else unavailable();
-        const copy = button(
-          "Copy invitation",
-          async () => {
-            if (Date.now() >= invite.expires * 1000) return;
-            try {
-              await navigator.clipboard.writeText(invite.code);
-              notice("Invitation copied. Treat it as a temporary secret.");
-            } catch {
-              manual.open = true;
-              text.node.focus();
-              text.node.select();
-              notice(
-                "Clipboard access was blocked. Copy the selected invitation text.",
-              );
-            }
-          },
-          "quiet",
-        );
-        material.append(status);
-        if (invite.qr_png) material.append(picture);
-        material.append(copy, manual);
-        $("#dialog-body").append(material);
-        const expiry = setTimeout(
-          () => {
-            picture.remove();
-            copy.disabled = true;
-            text.node.value = "";
-            manual.remove();
-            status.textContent = "";
-            $("#dialog-body p").textContent =
-              "This invitation has expired. Close this dialog and create a fresh one.";
-          },
-          Math.max(0, invite.expires * 1000 - Date.now()),
-        );
-        try {
-          await waiting;
-        } finally {
-          clearTimeout(expiry);
-          resize.disconnect();
-          text.node.value = "";
-          material.remove();
-          dialog.classList.remove("invitation-dialog");
-        }
+        await showInvitation(invite, invite.user + " · " + invite.role);
         await renderAdmin();
       },
       "primary",
@@ -467,7 +469,7 @@ async function renderAdmin() {
       "p",
       "muted",
       enroll.configured
-        ? "Enrollment: phone public key → restricted peer → scan → confirm phone code → activate. The phone never connects to management. One phone, one key, one /32 address."
+        ? "Enrollment: phone public key → restricted peer → scan → confirm phone code → activate. The phone never connects to management. Each phone, and each Android profile added to it, has its own key and /32 address."
         : "Host networking is not configured. Run the Linux installer before enrolling phones.",
     ),
   );
@@ -481,18 +483,41 @@ async function renderAdmin() {
     );
   if (enroll.provisioner_error)
     devices.append(el("p", "error", enroll.provisioner_error));
+  // Android profiles (companions) sit under their phone. Each keeps its own
+  // key, address and session; the server records the link.
+  const known = new Set(enroll.devices.map((d) => d.id)),
+    profilesOf = (id) => enroll.devices.filter((d) => d.companion_of === id),
+    ordered = [];
   for (const d of enroll.devices) {
-    const row = el("div", "item-row"),
+    if (d.companion_of && known.has(d.companion_of)) continue;
+    ordered.push(d, ...profilesOf(d.id));
+  }
+  for (const d of ordered) {
+    const profile = Boolean(d.companion_of),
+      phone = enroll.devices.find((p) => p.id === d.companion_of),
+      live = profilesOf(d.id).filter(
+        (p) => !["revoking", "revoked", "expired"].includes(p.state),
+      ),
+      row = el("div", profile ? "item-row device-profile" : "item-row"),
       label = el("div");
     label.append(
-      el("strong", "", d.name),
+      el("strong", "", profile ? profileTitle(d.profile) : d.name),
       el(
         "div",
         "item-sub",
-        d.user +
+        (profile
+          ? "On " + (phone ? phone.name : "a removed phone") + " · "
+          : "") +
+          d.user +
           " · " +
           d.state.replaceAll("_", " ") +
-          (d.address ? " · " + d.address : ""),
+          (d.address ? " · " + d.address : "") +
+          (live.length
+            ? " · " +
+              live.length +
+              " other profile" +
+              (live.length === 1 ? "" : "s")
+            : ""),
       ),
     );
     row.append(label);
@@ -514,18 +539,102 @@ async function renderAdmin() {
           "primary",
         ),
       );
+    if (d.can_add_profile)
+      row.append(
+        button(
+          "Add Android profile",
+          async () => {
+            await reauthenticate();
+            let invite, name;
+            await formDialog(
+              "Add an Android profile to " + d.name,
+              "Install Field Notes in the other profile on this phone, such as a work profile or a GrapheneOS secondary user, and paste the public key from its enrollment screen. The profile gets its own key, tunnel address and session on " +
+                d.user +
+                "’s account. Up to 8 profiles per phone. Revoking the phone later asks whether to revoke its profiles too.",
+              [
+                {
+                  key: "profile",
+                  label: "Profile name",
+                  max: 40,
+                  autocomplete: "off",
+                },
+                {
+                  key: "public_key",
+                  label: "Profile public key",
+                  min: 44,
+                  max: 44,
+                  autocomplete: "off",
+                },
+              ],
+              async (v) => {
+                name = v.profile;
+                invite = await api("/enrollment/tunnel-invitations", {
+                  user_id: d.user_id,
+                  public_key: v.public_key,
+                  companion_of: d.id,
+                  profile: v.profile,
+                });
+              },
+              "Create invitation",
+            );
+            await showInvitation(
+              invite,
+              invite.user +
+                " · " +
+                invite.role +
+                " · " +
+                profileTitle(name) +
+                " on " +
+                d.name,
+            );
+            await renderAdmin();
+          },
+          "quiet",
+        ),
+      );
     if (d.can_manage && !["revoked", "expired"].includes(d.state))
       row.append(
         button(
           d.state === "revoking" ? "Removal pending" : "Revoke device",
           async () => {
             await reauthenticate();
-            await confirmDialog(
-              "Revoke " + d.name + "?",
-              "Content access stops immediately. Tunnel removal is only complete once the host acknowledges it.",
-              "Revoke device",
-            );
-            await api("/enrollment/devices/" + d.id + "/revoke", {});
+            const path = "/enrollment/devices/" + d.id + "/revoke";
+            if (live.length && d.state !== "revoking") {
+              // No default: revoking profiles is right for a lost phone, wrong
+              // when only the main profile's installation is being retired.
+              await formDialog(
+                "Revoke " + d.name + "?",
+                "Content access stops immediately. Tunnel removal is only complete once the host acknowledges it. Other Android profiles still paired on this phone: " +
+                  live.map((p) => p.profile).join(", ") +
+                  ".",
+                [
+                  {
+                    key: "include_companions",
+                    label: "Other profiles on this phone",
+                    options: [
+                      ["", "Choose…"],
+                      ["true", "Revoke them too (lost or retired phone)"],
+                      ["false", "Keep them paired (remove only this profile)"],
+                    ],
+                  },
+                ],
+                (v) =>
+                  api(path, {
+                    include_companions: v.include_companions === "true",
+                  }),
+                "Revoke device",
+              );
+            } else {
+              await confirmDialog(
+                "Revoke " + (profile ? profileTitle(d.profile) : d.name) + "?",
+                "Content access stops immediately. Tunnel removal is only complete once the host acknowledges it." +
+                  (profile
+                    ? " The phone and its other profiles keep working."
+                    : ""),
+                "Revoke device",
+              );
+              await api(path, {});
+            }
             await renderAdmin();
           },
           "danger",

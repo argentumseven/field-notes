@@ -1,6 +1,8 @@
+mod companions;
 mod tunnel;
 use super::*;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use companions::{companion_request, CompanionRequest, LIVE as LIVE_STATES, MAX_COMPANIONS};
 use std::{
     io::Write,
     net::{IpAddr, Ipv4Addr},
@@ -423,7 +425,15 @@ impl Store {
         self.reconcile_peers()?;
         Ok(json!({"state":"provisioning"}))
     }
-    pub fn enrollment_revoke(&mut self, token: &str, id: &str) -> Result<Value> {
+    /// A phone with other live Android profiles needs an explicit
+    /// `include_companions` choice: revoke them too, or only this installation.
+    pub fn enrollment_revoke(&mut self, token: &str, id: &str, input: Value) -> Result<Value> {
+        fields(&input, &["include_companions"])?;
+        let include = match input.get("include_companions") {
+            None => None,
+            Some(Value::Bool(choice)) => Some(*choice),
+            Some(_) => return fail(400, "include_companions must be true or false"),
+        };
         let tx = rusqlite::Transaction::new_unchecked(
             &self.db,
             rusqlite::TransactionBehavior::Immediate,
@@ -435,13 +445,45 @@ impl Store {
             self.reconcile_peers()?;
             return Ok(json!({"state":self.device(id)?.state,"authorization_revoked":true}));
         }
-        self.db.execute("DELETE FROM sessions WHERE id IN (SELECT session_id FROM device_sessions WHERE device_id=?)",[id])?;
-        self.db
-            .execute("UPDATE devices SET state='revoking' WHERE id=?", [id])?;
-        self.audit(&actor, "device.revoke", id, &json!({}))?;
+        // Same account as the phone, so the administrator check above covers them.
+        let companions = self.live_companions(id)?;
+        let cascade = match (companions.is_empty(), include) {
+            (true, _) => false,
+            (false, Some(choice)) => choice,
+            (false, None) => {
+                let n = companions.len();
+                return fail(409, &format!("This phone has {n} other Android profile{} paired. Choose whether to revoke {} too.", if n == 1 { "" } else { "s" }, if n == 1 { "it" } else { "them" }));
+            }
+        };
+        let revoked: Vec<&str> = if cascade {
+            companions.iter().map(|d| d.id.as_str()).collect()
+        } else {
+            vec![]
+        };
+        for target in std::iter::once(id).chain(revoked.iter().copied()) {
+            self.db.execute("DELETE FROM sessions WHERE id IN (SELECT session_id FROM device_sessions WHERE device_id=?)",[target])?;
+            self.db
+                .execute("UPDATE devices SET state='revoking' WHERE id=?", [target])?;
+        }
+        self.audit(
+            &actor,
+            "device.revoke",
+            id,
+            &json!({"companions":revoked.len()}),
+        )?;
+        for companion in &revoked {
+            self.audit(
+                &actor,
+                "device.revoke",
+                companion,
+                &json!({"with_phone":id}),
+            )?;
+        }
         tx.commit()?;
         self.reconcile_peers()?;
-        Ok(json!({"state":self.device(id)?.state,"authorization_revoked":true}))
+        Ok(
+            json!({"state":self.device(id)?.state,"authorization_revoked":true,"companions_revoked":revoked.len()}),
+        )
     }
     /// Remove only an explicitly retired binding after peer removal is confirmed.
     pub fn enrollment_purge(
@@ -675,7 +717,10 @@ impl Store {
             session_id: sid,
             elevated: false,
         };
-        let result = json!({"token":token,"actor":actor,"device_id":id});
+        let mut result = json!({"token":token,"actor":actor,"device_id":id});
+        if let Some(companion) = self.companion_activation(&device.data)? {
+            result["companion"] = companion;
+        }
         device.data["activation_result"] = result.clone();
         device.data["activated_once"] = json!(true);
         self.save_device_data(&id, &device.data)?;
@@ -734,7 +779,40 @@ impl Store {
             return fail(403, "Administrator required");
         }
         self.reconcile_peers()?;
-        let devices=self.db.prepare("SELECT d.id,d.user_id,u.name,d.name,d.state,d.public_key,d.address,d.verification,d.expires,u.role FROM devices d JOIN users u ON u.id=d.user_id ORDER BY d.rowid DESC")?.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"user_id":r.get::<_,String>(1)?,"user":r.get::<_,String>(2)?,"name":r.get::<_,String>(3)?,"state":r.get::<_,String>(4)?,"public_key":r.get::<_,String>(5)?,"address":r.get::<_,Option<String>>(6)?,"expires":r.get::<_,i64>(8)?,"can_manage":actor.role=="owner" || !["owner","admin"].contains(&r.get::<_,String>(9)?.as_str()),"can_purge":(["revoked","expired"].contains(&r.get::<_,String>(4)?.as_str()) && r.get::<_,Option<String>>(6)?.is_none())})))?.collect::<std::result::Result<Vec<_>,_>>()?;
+        let mut devices=self.db.prepare("SELECT d.id,d.user_id,u.name,d.name,d.state,d.public_key,d.address,d.verification,d.expires,u.role FROM devices d JOIN users u ON u.id=d.user_id ORDER BY d.rowid DESC")?.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"user_id":r.get::<_,String>(1)?,"user":r.get::<_,String>(2)?,"name":r.get::<_,String>(3)?,"state":r.get::<_,String>(4)?,"public_key":r.get::<_,String>(5)?,"address":r.get::<_,Option<String>>(6)?,"expires":r.get::<_,i64>(8)?,"can_manage":actor.role=="owner" || !["owner","admin"].contains(&r.get::<_,String>(9)?.as_str()),"can_purge":(["revoked","expired"].contains(&r.get::<_,String>(4)?.as_str()) && r.get::<_,Option<String>>(6)?.is_none())})))?.collect::<std::result::Result<Vec<_>,_>>()?;
+        // The profile link is sealed in each record. An unreadable record is
+        // shown ungrouped rather than hiding the whole device list.
+        for device in devices.iter_mut() {
+            let link = device["id"]
+                .as_str()
+                .and_then(|id| self.device(id).ok())
+                .and_then(|d| CompanionRequest::from_stored(&d.data));
+            if let Some(link) = link {
+                device["companion_of"] = json!(link.phone);
+                device["profile"] = json!(link.profile);
+            }
+        }
+        let counts: Vec<usize> = devices
+            .iter()
+            .map(|phone| {
+                devices
+                    .iter()
+                    .filter(|d| {
+                        d["companion_of"] == phone["id"]
+                            && LIVE_STATES.contains(&d["state"].as_str().unwrap_or(""))
+                    })
+                    .count()
+            })
+            .collect();
+        for (device, count) in devices.iter_mut().zip(counts) {
+            device["live_profiles"] = json!(count);
+            device["can_add_profile"] = json!(
+                device["can_manage"] == true
+                    && device["state"] == "active"
+                    && device["companion_of"].is_null()
+                    && count < MAX_COMPANIONS
+            );
+        }
         let ack = self.read_peer_ack();
         let error = ack
             .as_ref()
@@ -941,7 +1019,7 @@ fn invitation_image(identifier: &str, invitation: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    pub(super) struct Directory(std::path::PathBuf);
+    pub(super) struct Directory(pub(super) std::path::PathBuf);
     impl Drop for Directory {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
@@ -1217,7 +1295,7 @@ mod tests {
             .unwrap()
             .get("configuration")
             .is_none());
-        let revoked = s.enrollment_revoke(&owner, id).unwrap();
+        let revoked = s.enrollment_revoke(&owner, id, json!({})).unwrap();
         assert_eq!(revoked["state"], "revoking");
         assert!(s.actor(token).is_err());
         // Peer removal is not falsely completed before the helper acknowledges it.

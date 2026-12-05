@@ -65,12 +65,51 @@ complete next Sunday. **Clear completed history** removes completed progress for
 meals served more than 24 hours ago after confirmation, keeping running timers
 and current/future dates. Nothing is silently evicted at the progress limit.
 
-**Edit schedule → Details → Use recipe** copies ingredients and instructions
-into meal notes. Recipe edits do not silently rewrite scheduled meals. Ordinary
+A meal's **Recipe** choice links a recipe and copies its ingredients into the
+meal's own **Ingredients** list, one per line. Its instructions go into the
+notes when they are empty. Later recipe edits never rewrite a planned meal, and
+the ingredients can be edited freely. Turning a meal into an ordinary event
+clears the link and the ingredients. Ordinary
 before/after event reminders remain available separately. **Clone** retains the
 plan, details and reminder rules but clears cooking progress; each copy is an
 independent one-off with its own selected date/time. The source series and skipped
 dates remain unchanged.
+
+## Week planner and groceries
+
+The Meals week shows Breakfast, Lunch and Dinner slots for each day; an empty
+slot offers **+ Breakfast** (and so on) to plan that meal in one tap. **Plan
+food** and **Plan prep** sit beside the Day/Week/Month switcher. Below the week,
+**Shopping · next 7 days** summarises what the planned meals need.
+
+Groceries are suggested, never added on their own. Each phone and browser
+derives the suggestions from the synced meals and lists, and nothing changes
+until you tap. A meal's ingredients each show one of four states:
+
+| State | Meaning |
+| --- | --- |
+| To buy | No unchecked or recently bought match on a Groceries list |
+| On list | An unchecked item with the same name is already on a Groceries list |
+| Bought | A matching item was checked off in the last four days |
+| Have it | You marked it on this phone or browser; the hint expires after a week |
+
+Ways to add what's missing:
+- **Meal detail:** **Add N missing to Groceries** adds everything still to buy.
+- **Groceries-type list:** **For upcoming meals** lists the missing ingredients
+  for the next seven days, with **Add** per item and **Add all**.
+- **Already bought earlier:** an older checked-off match is reopened rather
+  than duplicated.
+
+**Have it** is a per-device hint stored only on that phone or browser. It never
+edits the meal or the list and is not synced. Matching ignores case,
+quantities and simple plurals, and the web and Android share the same parsing
+and matching test cases.
+
+The server validates the link and ingredients. The recipe link must be a record
+ID, and a meal holds at most 80 single-line ingredients of at most 200 bytes
+each. Both survive older writers, history, restart, restore and transfer.
+Regular events cannot carry them (feature `meal-groceries-v1`). Android keeps
+ingredient edits queued until the paired server advertises that feature.
 
 ## Updating safely
 

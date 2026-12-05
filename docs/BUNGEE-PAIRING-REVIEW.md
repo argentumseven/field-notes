@@ -1,5 +1,29 @@
 # Pairing and failure handling compared with Bungee
 
+## Android profile companions — 2026-12-05
+
+Bungee lets one physical phone hold its main installation plus companion
+installations in other Android profiles. Each companion has its own key and
+invitation, a bounded number per phone, and the phone's revocation reaching
+its companions. Field Notes adopts that model for its own pairing, as an
+independent implementation from the concept only. Bungee is AGPL-3.0 and no
+code, text or assets were copied.
+
+Field Notes differs in three ways:
+- **No focus or active-profile tracking.** Bungee needs this because it pushes
+  to phones. Field Notes only pulls, so each profile syncs on its own schedule
+  and nothing coordinates between profiles.
+- **The invitation format is unchanged.** The server records the link and tells
+  the companion at activation, so phones with an older APK can still pair.
+- **Revoking needs a choice.** Revoking a phone with live profiles requires an
+  explicit choice to revoke them too or keep them. Never removing a profile
+  silently matches Field Notes' rule that an offline installation is never
+  treated as disposable.
+
+A companion starts with periodic sync only, no live connection and reminders
+off, so a second profile does not double the phone's battery and radio use or
+ring the same alert twice. See [ENROLLMENT.md](ENROLLMENT.md) for the flow.
+
 ## APK signing follow-up — 2026-11-05
 
 Read [Bungee main at b432110](https://github.com/argentumseven/bungee/tree/b432110de97555545af92e935311c95b56d644e2),

@@ -245,7 +245,7 @@ import org.fieldnotes.domain.*
     else if (selected != null && current?.record?.kind == "task"&&referenceList==null) {
         TaskScreen(model,state,current,{selected=null},attach,image,device){cid->navigate("Tasks",cid)}
     }
-    else ModalNavigationDrawer(drawerState=drawer,drawerContent={WorkspaceDrawer(state.cache.snapshot?.actor?.let{"${it.name} · ${it.role}"}.orEmpty(),navigationPage){navigate(it)}}) { Scaffold(topBar = { TopAppBar(title = { Column { Brand(activeContainer?.data?.text("title") ?: "Field Notes");if(scrollingHeader)SyncStatusLine(state,compact=true) } }, navigationIcon={IconControl(shape=ControlShape,onClick={uiScope.launch { drawer.open() }},modifier=Modifier.padding(start=4.dp)){Icon(Icons.Outlined.Menu,"Browse workspace")}},actions = {
+    else ModalNavigationDrawer(drawerState=drawer,drawerContent={WorkspaceDrawer(state.cache.snapshot?.actor?.let{"${it.name} · ${it.role}"+(state.cache.companion?.let{c->" · ${c.title}"}?:"")}.orEmpty(),navigationPage){navigate(it)}}) { Scaffold(topBar = { TopAppBar(title = { Column { Brand(activeContainer?.data?.text("title") ?: "Field Notes");if(scrollingHeader)SyncStatusLine(state,compact=true) } }, navigationIcon={IconControl(shape=ControlShape,onClick={uiScope.launch { drawer.open() }},modifier=Modifier.padding(start=4.dp)){Icon(Icons.Outlined.Menu,"Browse workspace")}},actions = {
         IconControl(shape=ControlShape,onClick = { model.requestSync() }, enabled = !state.syncing) { Icon(Icons.Outlined.Refresh, "Sync now") }
         Spacer(Modifier.width(8.dp))
         Box { IconControl(shape=ControlShape,onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Workspace menu") }; FieldMenu(menu, { menu = false }) {
