@@ -1,0 +1,128 @@
+name: Publish verified Field Notes 0.12.0
+on:
+  push:
+    branches: ['release-build/v0.12.0']
+permissions:
+  contents: read
+concurrency:
+  group: field-notes-android-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'argentumseven/field-notes' && github.ref == 'refs/heads/release-build/v0.12.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RELEASE_TAG: v0.12.0
+    steps:
+      - name: Configure build tools directory
+        run: printf '%s\n' "FIELD_NOTES_TOOLS=$RUNNER_TEMP/field-notes-tools" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: 057ce94e1d4cf6579fc9aa9daa98eb2abcad6f6b
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Validate pinned source and existing stable signing configuration
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_NOTES_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.FIELD_NOTES_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.FIELD_NOTES_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.FIELD_NOTES_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '057ce94e1d4cf6579fc9aa9daa98eb2abcad6f6b'
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          test -z "$(git status --porcelain)"
+          python3 - <<'PY'
+          import json,os
+          release=json.load(open('release.json'))
+          assert release['version']=='0.12.0' and release['android_version_code']==31
+          assert release['public_android_signer_sha256']=='e5d93fbb7b98f02f94a3ed6c35ce35e64d07d4adadcc698fa7b0099c8e0fb488'
+          assert all(os.environ.get(k) for k in ('KEYSTORE_B64','KEY_ALIAS','STORE_PASSWORD','KEY_PASSWORD')), 'Existing operator signing configuration is not available; no replacement key or release will be created'
+          PY
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang cmake pkg-config unzip zip ca-certificates python3
+          bash scripts/setup/cloud.sh
+          source scripts/dev-env.sh
+          cargo test --locked
+          npm test
+          bash scripts/setup/jdk.sh
+          bash scripts/setup/android.sh
+      - name: Build and verify the signed APK
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_NOTES_KEYSTORE_BASE64 }}
+          FIELD_NOTES_KEY_ALIAS: ${{ secrets.FIELD_NOTES_KEY_ALIAS }}
+          FIELD_NOTES_STORE_PASSWORD: ${{ secrets.FIELD_NOTES_STORE_PASSWORD }}
+          FIELD_NOTES_KEY_PASSWORD: ${{ secrets.FIELD_NOTES_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export FIELD_NOTES_KEYSTORE="$RUNNER_TEMP/field-notes-release.jks"
+          trap 'rm -f -- "$FIELD_NOTES_KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$FIELD_NOTES_KEYSTORE"
+          bash scripts/build/android.sh release
+          source scripts/dev-env.sh
+          version=$(python3 -c 'import json;print(json.load(open("release.json"))["version"])')
+          python3 -B scripts/android_artifact.py --apk "dist/android/field-notes-$version-android-arm64-release.apk" --output dist/android-release
+          python3 -B - <<'PY'
+          import json
+          release=json.load(open('release.json'))
+          artifact=json.load(open('dist/android-release/android.json'))
+          assert artifact['signer_sha256']==release['public_android_signer_sha256'], 'Public release signing certificate changed'
+          assert artifact['signing']=='release' and artifact['version']==release['version'] and artifact['version_code']==release['android_version_code']
+          assert artifact['source_commit']=='057ce94e1d4cf6579fc9aa9daa98eb2abcad6f6b' and not artifact['source_dirty'], 'APK must come from the exact clean source'
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: field-notes-android
+          path: dist/android-release/
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: 057ce94e1d4cf6579fc9aa9daa98eb2abcad6f6b
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: field-notes-android
+          path: dist/android-release
+      - name: Verify the completed build, create the source tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v0.12.0
+          SOURCE_SHA: 057ce94e1d4cf6579fc9aa9daa98eb2abcad6f6b
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain)"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE_SHA"
+          git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main
+          python3 -B - <<'PY'
+          import json,os,pathlib,sys
+          sys.path.insert(0,'scripts')
+          from android_artifact import verify
+          info=verify(pathlib.Path('dist/android-release'),version='0.12.0',allow_legacy=False)
+          release=json.load(open('release.json'))
+          assert info['source_commit']==os.environ['SOURCE_SHA'] and not info['source_dirty']
+          assert info['version_code']==release['android_version_code']==31
+          assert info['signer_sha256']==release['public_android_signer_sha256'] and info['signing']=='release'
+          PY
+          existing=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | cut -f1)
+          if [[ -z "$existing" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$SOURCE_SHA" >/dev/null
+          fi
+          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse "$RELEASE_TAG^{}")" = "$SOURCE_SHA"
+          python3 -B scripts/publish-android.py --directory dist/android-release --tag "$RELEASE_TAG" --apply --latest
