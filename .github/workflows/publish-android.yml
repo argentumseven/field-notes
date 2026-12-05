@@ -16,9 +16,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      FIELD_NOTES_TOOLS: ${{ runner.temp }}/field-notes-tools
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: Configure build tools directory
+        run: printf '%s\n' "FIELD_NOTES_TOOLS=$RUNNER_TEMP/field-notes-tools" >> "$GITHUB_ENV"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
