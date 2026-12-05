@@ -18,7 +18,7 @@ import org.fieldnotes.domain.*
         if(model.state.value.cache.supportsRecovery())Text("Saved versions can be restored from History while retained.")
         Text("A changed item is kept for review. Offline removals remain queued until accepted by the server.",style=MaterialTheme.typography.bodySmall)
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-    }},confirmButton={Button(shape=ControlShape,enabled=!busy,onClick={busy=true;scope.launch {try{
+    }},confirmButton={PrimaryButton(shape=ControlShape,enabled=!busy,onClick={busy=true;scope.launch {try{
         model.removeTask(item,selection.first);model.requestSync();removed()
     }catch(e:Exception){if(e is CancellationException)throw e;error=e.message ?: "The item could not be queued for deletion."}finally{busy=false}}}){Text("Delete item")}},dismissButton={SecondaryButton(enabled=!busy,onClick=dismiss){Text("Keep item")}})
 }

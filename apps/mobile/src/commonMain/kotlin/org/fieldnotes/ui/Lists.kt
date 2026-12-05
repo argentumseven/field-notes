@@ -85,12 +85,12 @@ import org.fieldnotes.domain.*
         }
         if(kind=="list") {
             Text("List type",style=MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((key,label) in listTemplates.filterKeys{it!="tasks"||state.cache.supportsProjects()})FilterChip(template==key,{template=key;workItems=key=="tasks";choices=defaultListFields(key);customize=key=="custom";if(category=="general"&&key=="groceries")category="food"},{Text(label)})}
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((key,label) in listTemplates.filterKeys{it!="tasks"||state.cache.supportsProjects()})ChoiceChip(template==key,{template=key;workItems=key=="tasks";choices=defaultListFields(key);customize=key=="custom";if(category=="general"&&key=="groceries")category="food"},{Text(label)})}
             if(template=="shopping")Row(verticalAlignment=Alignment.CenterVertically){Checkbox("price" in choices,{choices=if(it)choices+"price" else choices-"price"});Text("Include a price field")}
-            SecondaryButton(onClick={customize=!customize}){Text("Customize fields (${choices.size}) "+if(customize)"▴" else "▾")}
+            ExpandButton("Customize fields (${choices.size})",customize,{customize=!customize})
             if(customize)Text("Fields on each item",style=MaterialTheme.typography.titleSmall)
             Text("Item name and checked state are always included. Field choices change what you see, not existing values or reminders.",style=MaterialTheme.typography.bodySmall)
-            if(customize)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((field,label) in listFieldLabels.filterKeys{it!="price"||template!="shopping"})FilterChip(field in choices,{choices=if(field in choices)choices-field else choices+field},{Text(label)})}
+            if(customize)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((field,label) in listFieldLabels.filterKeys{it!="price"||template!="shopping"})ChoiceChip(field in choices,{choices=if(field in choices)choices-field else choices+field},{Text(label)})}
             Row(verticalAlignment=Alignment.CenterVertically){Switch(perpetual,{perpetual=it});Text("Rolling list · keep using it",Modifier.padding(start=8.dp))}
             Text("Check items off, add more whenever you need, and clear only the checked items.",style=MaterialTheme.typography.bodySmall)
             if(state.cache.supportsPlannerV3()){Row(verticalAlignment=Alignment.CenterVertically){Switch(notifyItems,{notifyItems=it});Text("Notify when items are added",Modifier.padding(start=8.dp))};if(template!="groceries")Row(verticalAlignment=Alignment.CenterVertically){Switch(itemReminders,{itemReminders=it});Text("Scheduled item reminders",Modifier.padding(start=8.dp))};Text("Muting keeps saved settings, list contents and sync intact.",style=MaterialTheme.typography.bodySmall)}
@@ -100,7 +100,7 @@ import org.fieldnotes.domain.*
             OutlinedTextField(conversionProof,{conversionProof=it},label={Text("Type CONVERT LIST to confirm")},singleLine=true)
         }
         error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-    }},confirmButton={Button(shape=ControlShape,enabled=title.isNotBlank()&&!busy,onClick={busy=true;scope.launch { try {
+    }},confirmButton={PrimaryButton(shape=ControlShape,enabled=title.isNotBlank()&&!busy,onClick={busy=true;scope.launch { try {
         require(!converting||conversionProof=="CONVERT LIST"){"Review the list conversion and type CONVERT LIST."}
         if(record!=null&&kind=="project"&&state.cache.supportsProjects()) {
             val progress=state.cache.projectGraph().rollup(record,Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString())
@@ -123,12 +123,12 @@ import org.fieldnotes.domain.*
         val name=record.data.text("title").ifBlank{"this $kind"}
         if(occupied) {
             val things=if(kind=="project")(if(containedItems==1)"task or list" else "tasks and lists") else (if(containedItems==1)"item" else "items")
-            EditorDialog(onDismissRequest={remove=false},title={Text("Can’t delete “$name” yet")},text={Text("It still contains $containedItems $things. Move them elsewhere or delete them first, then delete the $kind.")},confirmButton={Button(shape=ControlShape,onClick={remove=false}){Text("OK")}})
+            EditorDialog(onDismissRequest={remove=false},title={Text("Can’t delete “$name” yet")},text={Text("It still contains $containedItems $things. Move them elsewhere or delete them first, then delete the $kind.")},confirmButton={PrimaryButton(shape=ControlShape,onClick={remove=false}){Text("OK")}})
         } else EditorDialog(onDismissRequest={if(!busy)remove=false},title={Text("Delete “$name”?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("This empty $kind is removed for everyone in your household.")
             if(state.cache.supportsRecovery())Text("A saved version can be restored from History while it is retained.")
             Text("If you are offline, the deletion waits in the queue and finishes when you reconnect.",style=MaterialTheme.typography.bodySmall)
-        }},confirmButton={Button(shape=ControlShape,enabled=!busy,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),onClick={busy=true;scope.launch {
+        }},confirmButton={PrimaryButton(shape=ControlShape,enabled=!busy,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),onClick={busy=true;scope.launch {
             try {
                 // The delete is durably queued before the dialogs close; a refusal stays visible here.
                 model.enqueue("$kind.delete",record.id,obj(),record.revision,basis);model.requestSync()
@@ -150,13 +150,13 @@ import org.fieldnotes.domain.*
             OutlinedTextField(instructions,{instructions=it.take(16384)},label={Text("Cooking instructions")},minLines=4,modifier=Modifier.fillMaxWidth())
         }
         OutlinedTextField(body,{body=it.take(16384)},label={Text(if(recipe)"Notes · optional" else "Content")},minLines=if(recipe)2 else 6,modifier=Modifier.fillMaxWidth())
-        SecondaryButton(onClick={extra=!extra},modifier=Modifier.fillMaxWidth()){Text(if(extra)"Fewer options ▴" else "More options ▾")}
+        ExpandButton(if(extra)"Fewer options" else "More options",extra,{extra=!extra},Modifier.fillMaxWidth())
         if(extra){
         if(state.cache.supportsPlannerV3()){CategoryPicker(category,cache=state.cache){category=it};FollowUpControls(onRadar,remindAt,device.use24Hour){radar,at->onRadar=radar;remindAt=at}}
         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pinned,{pinned=it});Text("Pin this note")}
         }
         error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-    }},confirmButton={Button(shape=ControlShape,enabled=title.isNotBlank()&&!busy,onClick={busy=true;scope.launch { try { model.enqueue("note.create",model.newId(),JsonObject(obj("title" to title.j(),"body" to body.j(),"pinned" to JsonPrimitive(pinned))+(if(recipe)mapOf("note_type" to "recipe".j(),"ingredients" to ingredients.j(),"instructions" to instructions.j())else emptyMap())+(if(state.cache.supportsPlannerV3())mapOf("category" to category.j(),"on_radar" to JsonPrimitive(onRadar),"remind_at" to remindAt.j()) else emptyMap())),null,basis);model.requestSync();close() }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;error=e.message}finally{busy=false} }}){Text(if(recipe)"Create recipe" else "Create note")}},dismissButton={SecondaryButton(onClick=close){Text("Cancel")}})
+    }},confirmButton={PrimaryButton(shape=ControlShape,enabled=title.isNotBlank()&&!busy,onClick={busy=true;scope.launch { try { model.enqueue("note.create",model.newId(),JsonObject(obj("title" to title.j(),"body" to body.j(),"pinned" to JsonPrimitive(pinned))+(if(recipe)mapOf("note_type" to "recipe".j(),"ingredients" to ingredients.j(),"instructions" to instructions.j())else emptyMap())+(if(state.cache.supportsPlannerV3())mapOf("category" to category.j(),"on_radar" to JsonPrimitive(onRadar),"remind_at" to remindAt.j()) else emptyMap())),null,basis);model.requestSync();close() }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;error=e.message}finally{busy=false} }}){Text(if(recipe)"Create recipe" else "Create note")}},dismissButton={SecondaryButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable internal fun ColumnScope.Checklist(model:Workspace,state:WorkspaceState,list:Record,device:DeviceActions,image:@Composable (VisibleRecord)->Unit,open:(String)->Unit,edit:()->Unit,history:(()->Unit)?=null,storeChanged:(String)->Unit={},header:@Composable ()->Unit={}) {
@@ -191,12 +191,12 @@ import org.fieldnotes.domain.*
             if(finished)Text("Project finished. Reopen it before adding or reopening work.",style=MaterialTheme.typography.bodyMedium)
             if(list.data.text("notes").isNotBlank()) {
                 Text(list.data.text("notes"),style=MaterialTheme.typography.bodyMedium,maxLines=if(descriptionOpen)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
-                if(list.data.text("notes").length>80||list.data.text("notes").contains('\n'))SecondaryButton(onClick={descriptionOpen=!descriptionOpen}){Text(if(descriptionOpen)"Less description ▴" else "Full description ▾")}
+                if(list.data.text("notes").length>80||list.data.text("notes").contains('\n'))ExpandButton(if(descriptionOpen)"Less description" else "Full description",descriptionOpen,{descriptionOpen=!descriptionOpen})
             }
             OutlinedTextField(query,{query=it},label={Text("Search titles and item content")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus();keyboard?.hide()}),modifier=Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 if("store" in fields)ViewChoice("Store",store,listOf("*" to "All stores")+stores.map { it to it.ifBlank { "No store yet" } }){store=it;storeChanged(if(it=="*")"" else it)}
-                SecondaryButton(onClick={filtersOpen=!filtersOpen}){Text("List options"+if(filtersOpen)" ▴" else " ▾")}
+                ExpandButton("List options",filtersOpen,{filtersOpen=!filtersOpen})
             }
             if(filtersOpen)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 ViewChoice("Show",status,listOf("open" to "Unchecked","all" to "All items","done" to "Checked")){status=it}
@@ -237,7 +237,7 @@ import org.fieldnotes.domain.*
                         Text(recordHistory(state.cache,row.record,TimeZone.currentSystemDefault(),compact=true,use24Hour=device.use24Hour),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if("images" in fields)rows.firstOrNull { it.record.kind=="image"&&it.record.data.text("task_id")==row.record.id }?.let { attachment ->Box(Modifier.padding(start=6.dp).size(48.dp).clip(RoundedCornerShape(8.dp))){image(attachment)} }
-                    if(writable)OutlinedIconButton(shape=ControlShape,onClick={removing=state.cache.snapshot!!.basis to row.record}){Icon(Icons.Outlined.Delete,"Delete item "+d.text("title"),tint=MaterialTheme.colorScheme.error)}
+                    if(writable)IconControl(shape=ControlShape,onClick={removing=state.cache.snapshot!!.basis to row.record}){Icon(Icons.Outlined.Delete,"Delete item "+d.text("title"),tint=MaterialTheme.colorScheme.error)}
                 } }
             }
         }
@@ -245,7 +245,7 @@ import org.fieldnotes.domain.*
     unbundleContents?.let {selection->
         EditorDialog(onDismissRequest={unbundleContents=null},title={Text("Unbundle work list?")},text={
             Text("Release ${selection.count{it.kind=="task"}} tasks to Inbox. Their notes, attachments, categories, dates, checked states and history stay intact. The original list remains empty and can be deleted separately. Changes to selected records abort this release.")
-        },confirmButton={Button(shape=ControlShape,onClick={
+        },confirmButton={PrimaryButton(shape=ControlShape,onClick={
             model.enqueueAsync("list.unbundle",list.id,obj("contents" to JsonArray(selection.map{obj("id" to it.id.j(),"revision" to it.revision.j())})),unbundleRevision)
             unbundleContents=null
         }){Text("Release tasks")}},dismissButton={SecondaryButton(onClick={unbundleContents=null}){Text("Keep list as is")}})
@@ -257,7 +257,7 @@ import org.fieldnotes.domain.*
             Text(if(reuse)"Uncheck the completed items matching your search, store and item category to use the list again. Notes, quantities, stores, images and history are kept. Changed items stay for review." else "Only these checked items matching your search, store and item category will be removed. Unchecked items and revision conflicts are kept.")
             Text(selection.second.take(5).joinToString(" · "){it.data.text("title")})
             state.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-        }},confirmButton={Button(shape=ControlShape,enabled=!changingChecked,onClick={changingChecked=true;model.launch {try {if(reuse)model.reuseCheckedItems(selection.second,selection.first)else model.clearCheckedItems(selection.second,selection.first);confirmAction=null;model.sync()}finally{changingChecked=false}}}){Text(if(reuse)"Uncheck and reuse" else "Delete checked")}},dismissButton={SecondaryButton(enabled=!changingChecked,onClick={confirmAction=null}){Text("Keep items")}})
+        }},confirmButton={PrimaryButton(shape=ControlShape,enabled=!changingChecked,onClick={changingChecked=true;model.launch {try {if(reuse)model.reuseCheckedItems(selection.second,selection.first)else model.clearCheckedItems(selection.second,selection.first);confirmAction=null;model.sync()}finally{changingChecked=false}}}){Text(if(reuse)"Uncheck and reuse" else "Delete checked")}},dismissButton={SecondaryButton(enabled=!changingChecked,onClick={confirmAction=null}){Text("Keep items")}})
     }
     removing?.let{selection->RemoveItemDialog(model,selection,{removing=null},{removing=null})}
 }
@@ -299,7 +299,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
         if("planned_for" in fields)DateField("Planned day · optional",data.text("planned_for"),writable){set("planned_for",it.j())}
         if("priority" in fields)Column {
             Text("Priority",style=MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){for(p in 1..4)FilterChip(data.number("priority",3).toInt()==p,{
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){for(p in 1..4)ChoiceChip(data.number("priority",3).toInt()==p,{
                 if(record==null)set("priority",p.j())else if(data.number("priority",3).toInt()!=p||record.data.number("priority",3).toInt()!=p){
                     val previous=dataJson;dataJson=JsonObject(data+("priority" to p.j())).toString();busy=true
                     model.launch{try{model.setTaskPriority(id,p,basis);model.requestSync()}catch(e:Exception){dataJson=previous;error=e.message}finally{busy=false}}
@@ -310,9 +310,9 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
         if("estimate_minutes" in fields)OutlinedTextField(data.number("estimate_minutes").takeIf { it>0 }?.toString() ?: "",{set("estimate_minutes",(it.toIntOrNull() ?: 0).j())},label={Text("Effort · minutes")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),enabled=writable)
         if("assignee" in fields) {
             var menu by remember { mutableStateOf(false) }
-            Box { SecondaryButton(onClick={menu=true},enabled=writable){Text("Assigned to: "+data.text("assignee").takeIf { it.isNotBlank() }?.let { personName(state.cache,it) }.orEmpty().ifBlank { "Anyone" })};DropdownMenu(menu,{menu=false}){
-                DropdownMenuItem(text={Text("Anyone")},onClick={set("assignee","".j());menu=false})
-                state.cache.people.filter { it.can_assign }.forEach { p ->DropdownMenuItem(text={Text(p.name)},onClick={set("assignee",p.id.j());menu=false}) }
+            Box { PickerButton("Assigned to",data.text("assignee").takeIf { it.isNotBlank() }?.let { personName(state.cache,it) }.orEmpty().ifBlank { "Anyone" },menu,{menu=true},enabled=writable);FieldMenu(menu,{menu=false}){
+                FieldMenuItem("Anyone",{set("assignee","".j());menu=false},FieldIcons.People,selected=data.text("assignee").isBlank())
+                state.cache.people.filter { it.can_assign }.forEach { p ->FieldMenuItem(p.name,{set("assignee",p.id.j());menu=false},FieldIcons.Person,selected=data.text("assignee")==p.id) }
             } }
         }
         if("images" in fields) {
@@ -329,7 +329,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
             if(revision!=record.revision&&visible?.pending!=true) { Text("Changed elsewhere. Your draft is kept.",color=MaterialTheme.colorScheme.error);SecondaryButton(onClick={revision=record.revision}){Text("Keep my edits for a new save")};SecondaryButton(onClick={dataJson=itemEditingData(record.data).toString();revision=record.revision;dirty=false;model.launch{model.discardDraft(id)}}){Text("Use latest version")} }
         }
         error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-    }},confirmButton={if(writable)Button(shape=ControlShape,enabled=data.text("title").isNotBlank()&&!busy,onClick={busy=true;scope.launch { try {
+    }},confirmButton={if(writable)PrimaryButton(shape=ControlShape,enabled=data.text("title").isNotBlank()&&!busy,onClick={busy=true;scope.launch { try {
         data["reminders"]?.let { validateReminders(WireJson.decodeFromJsonElement(it)) }
         val payload=if(state.cache.supportsRemindersV2())data["reminder_options"]?.let {
             val options=prunedReminderOptions(SyncJson.decodeFromJsonElement<ReminderOptions>(it),itemReminderRules(data,id));validateReminderOptions(options)

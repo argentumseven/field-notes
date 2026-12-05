@@ -33,11 +33,11 @@ import org.fieldnotes.domain.*
                     OutlinedTextField(interval.takeIf { it>0 }?.toString() ?: "",{if(it.length<=3&&it.all(Char::isDigit))changed(value.copy(interval=(it.toIntOrNull() ?: 0)*(if(unit=="yearly")12 else 1)))},label={Text("Every ${when(unit){"daily"->"days";"weekly"->"weeks";"yearly"->"years";else->"months"}}")},supportingText={Text(if(unit=="yearly")"1–30 years" else "1–365")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth(),enabled=enabled)
                 }
             }
-            if(value.frequency=="weekly")FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)) { for(n in listOf(7,1,2,3,4,5,6))FilterChip(n in value.weekdays,{changed(value.copy(weekdays=if(n in value.weekdays)value.weekdays-n else (value.weekdays+n).sorted()))},{Text(DayOfWeek.entries[n-1].name.take(3).lowercase().replaceFirstChar { it.uppercase() })},enabled=enabled) }
+            if(value.frequency=="weekly")FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)) { for(n in listOf(7,1,2,3,4,5,6))ChoiceChip(n in value.weekdays,{changed(value.copy(weekdays=if(n in value.weekdays)value.weekdays-n else (value.weekdays+n).sorted()))},{Text(DayOfWeek.entries[n-1].name.take(3).lowercase().replaceFirstChar { it.uppercase() })},enabled=enabled) }
             if(value.frequency=="dates")RepeatDateChoices("Occurrence dates",value.dates,first,enabled){changed(value.copy(dates=it))}
             DateField("Last repeat day · optional",value.until,enabled){changed(value.copy(until=it))}
             var exceptions by rememberSaveable { mutableStateOf(false) }
-            SecondaryButton(onClick={exceptions=!exceptions}){Text("Skip dates (${value.excluded.size}) "+if(exceptions)"▴" else "▾")}
+            ExpandButton("Skip dates (${value.excluded.size})",exceptions,{exceptions=!exceptions})
             if(exceptions)RepeatDateChoices("Skipped dates",value.excluded,first,enabled){changed(value.copy(excluded=it))}
             Text("Repeats in ${value.zone.replace('_',' ')}. February 29 repeats in leap years; other missing dates and nonexistent clock-change times are skipped.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             val preview=runCatching {val today=Clock.System.now().toLocalDateTime(TimeZone.of(value.zone)).date;nextRepeatDates(value,first,today).joinToString(" · "){friendlyDate(it)} }.fold({"Next dates: "+it.ifBlank { "none with these repeat settings" }},{it.message ?: "Review the repeat pattern."})

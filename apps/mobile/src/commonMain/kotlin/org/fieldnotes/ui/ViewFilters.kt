@@ -21,7 +21,7 @@ import org.fieldnotes.domain.*
     var expanded by rememberSaveable { mutableStateOf(false) }
     val count=listOf(value.category.isNotBlank(),value.person!="*",value.status!="all",value.priority!=0).count{it}
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        SecondaryButton(onClick={expanded=!expanded}){Text("Filters"+(if(count>0)" · $count active" else "")+if(expanded)" ▴" else " ▾")}
+        ExpandButton("Filters"+(if(count>0)" · $count active" else ""),expanded,{expanded=!expanded})
         ViewChoice("Sort",value.sort,listOf("smart" to "View order","priority" to "Priority","title" to "Name A–Z","updated" to "Recently changed","due" to "Due date","planned_for" to "Planned day","estimate_minutes" to "Effort")){changed(value.copy(sort=it))}
         if(count>0)SecondaryButton(onClick={changed(TaskFilters(sort=value.sort))}){Text("Clear filters")}
     }

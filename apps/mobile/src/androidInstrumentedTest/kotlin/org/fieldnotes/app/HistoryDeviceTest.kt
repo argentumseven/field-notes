@@ -57,10 +57,10 @@ class HistoryDeviceTest {
             compose.onNodeWithTag("drawer-history").performScrollTo().performClick()
             waitText("Bananas");compose.onNodeWithText("One entry per item. Open its saved states to inspect or restore it.").assertIsDisplayed()
             shot("59-history")
-            compose.onAllNodesWithText("Latest activity details ▾").onFirst().performScrollTo().performClick()
+            compose.onAllNodesWithText("Latest activity details").onFirst().performScrollTo().performClick()
             compose.onNodeWithText("Four for the breakfast smoothies").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Two for breakfast").assertIsDisplayed();shot("60-history-details")
-            compose.onNodeWithText("Hide activity details ▴").performScrollTo().performClick()
+            compose.onNodeWithText("Hide activity details").performScrollTo().performClick()
             compose.onNodeWithTag("history-timeline").performScrollToNode(hasText("Load older changes"))
             compose.onNodeWithText("Load older changes").performClick()
             compose.waitUntil(60_000){model.state.value.cache.currentHistory()?.entries?.size==3}

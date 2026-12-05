@@ -63,13 +63,11 @@ import org.fieldnotes.domain.*
             ScrollableColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(title, { title = it.take(240) }, label = { Text("Task title · dates optional") }, enabled = !busy)
                 Box {
-                    SecondaryButton(onClick = { personMenu = true }, enabled = !busy && state.cache.people.isNotEmpty()) {
-                        Text("Assigned to: " + if (assignee.isBlank()) "Everyone" else personName(state.cache, assignee))
-                    }
-                    DropdownMenu(personMenu, { personMenu = false }) {
-                        DropdownMenuItem(text = { Text("Everyone · unassigned") }, onClick = { assignee = ""; personMenu = false })
+                    PickerButton("Assigned to", if (assignee.isBlank()) "Everyone" else personName(state.cache, assignee), personMenu, { personMenu = true }, enabled = !busy && state.cache.people.isNotEmpty())
+                    FieldMenu(personMenu, { personMenu = false }) {
+                        FieldMenuItem("Everyone · unassigned", { assignee = ""; personMenu = false }, FieldIcons.People, selected = assignee.isBlank())
                         state.cache.people.filter { it.can_assign }.forEach { person ->
-                            DropdownMenuItem(text = { Text(person.name) }, onClick = { assignee = person.id; personMenu = false })
+                            FieldMenuItem(person.name, { assignee = person.id; personMenu = false }, FieldIcons.Person, selected = assignee == person.id)
                         }
                     }
                 }
@@ -80,7 +78,7 @@ import org.fieldnotes.domain.*
                 if(state.cache.supportsItemContexts())ItemCategoryPicker(categoryContext,itemCategory,!busy){itemCategory=it}
                 OutlinedTextField(notes,{notes=it.take(16384)},label={Text("Notes")},minLines=2,enabled=!busy,modifier=Modifier.fillMaxWidth())
                 Text("Priority",style=MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){for(p in 1..4)FilterChip(priority==p,{priority=p},{Text(priorityName(p))},enabled=!busy)}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){for(p in 1..4)ChoiceChip(priority==p,{priority=p},{Text(priorityName(p))},enabled=!busy)}
                 DateField("Due date · optional",due,!busy){due=it}
                 DateField("Planned day · optional",planned,!busy){planned=it}
                 if(state.cache.projectGraph().byId[keepIn]?.data?.text("template")!="groceries")ReminderEditor(rules,Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,model::newId,device.use24Hour,device.previewSound,reminderEditorSettings(model,state,options,true,device){optionsJson=reminderOptionsData(it).toString()}.copy(anchored=due.isNotBlank()||planned.isNotBlank())){remindersJson=reminderData(it).toString()}
@@ -89,7 +87,7 @@ import org.fieldnotes.domain.*
             }
         },
         confirmButton = {
-            Button(shape=ControlShape,enabled = title.isNotBlank() && !busy && !stale, onClick = {
+            PrimaryButton(shape=ControlShape,enabled = title.isNotBlank() && !busy && !stale, onClick = {
                 busy = true
                 scope.launch {
                     try {

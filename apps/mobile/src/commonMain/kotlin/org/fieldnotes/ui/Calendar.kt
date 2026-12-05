@@ -41,7 +41,7 @@ import org.fieldnotes.domain.*
     if (show) {
         val selected = runCatching { LocalDate.parse(value).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() }.getOrNull()
         val state = rememberDatePickerState(initialSelectedDateMillis = selected)
-        DatePickerDialog(onDismissRequest = { show = false }, confirmButton = { Button(shape=ControlShape,onClick = { state.selectedDateMillis?.let { changed(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString()) }; show = false }) { Text("Set date") } }, dismissButton = { SecondaryButton(onClick = { show = false }) { Text("Cancel") } }) { DatePicker(state) }
+        DatePickerDialog(onDismissRequest = { show = false }, confirmButton = { PrimaryButton(shape=ControlShape,onClick = { state.selectedDateMillis?.let { changed(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString()) }; show = false }) { Text("Set date") } }, dismissButton = { SecondaryButton(onClick = { show = false }) { Text("Cancel") } }) { DatePicker(state) }
     }
 }
 @Composable internal fun ColumnScope.PlannerCalendar(rows: List<VisibleRecord>, today: LocalDate, zone: TimeZone, selectedDate: String, selectDate: (String) -> Unit, createAt:(String)->Unit, open: (String) -> Unit,view:String,selectView:(String)->Unit,federalHolidays:Boolean=false,holidayChange:(Boolean)->Unit={},header:@Composable ()->Unit={},newEvent:(()->Unit)?=null,mealsOnly:Boolean=false,showMeals:Boolean=true,mealChange:((Boolean)->Unit)?=null) {
@@ -54,20 +54,18 @@ import org.fieldnotes.domain.*
     // No floating control can cover a day cell or a timeline entry.
     VisibleLazyColumn(Modifier.fillMaxSize().testTag("calendar-content"),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp),state=scroll) {
         item("workspace-header"){header()}
-        item("calendar-controls"){Column {
+        item("calendar-controls"){Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f)){Text(if(view=="Month")selected.month.name.lowercase().replaceFirstChar { it.uppercase() }+" ${selected.year}" else selected.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() },style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary);Text(friendlyDate(selected),style=MaterialTheme.typography.titleLarge)}
-        OutlinedIconButton(shape=ControlShape,onClick={selectDate(if(view=="Month")month.minus(1,DateTimeUnit.MONTH).toString() else selected.minus(if(view=="Week")7 else 1,DateTimeUnit.DAY).toString())}){Icon(Icons.Outlined.KeyboardArrowLeft,"Previous ${if(view=="Month")"month" else if(view=="Week")"week" else "day"}")}
-        OutlinedIconButton(shape=ControlShape,onClick={selectDate(if(view=="Month")month.plus(1,DateTimeUnit.MONTH).toString() else selected.plus(if(view=="Week")7 else 1,DateTimeUnit.DAY).toString())}){Icon(Icons.Outlined.KeyboardArrowRight,"Next ${if(view=="Month")"month" else if(view=="Week")"week" else "day"}")}
+        IconControl(shape=ControlShape,onClick={selectDate(if(view=="Month")month.minus(1,DateTimeUnit.MONTH).toString() else selected.minus(if(view=="Week")7 else 1,DateTimeUnit.DAY).toString())}){Icon(FieldIcons.ChevronLeft,"Previous ${if(view=="Month")"month" else if(view=="Week")"week" else "day"}")}
+        IconControl(shape=ControlShape,onClick={selectDate(if(view=="Month")month.plus(1,DateTimeUnit.MONTH).toString() else selected.plus(if(view=="Week")7 else 1,DateTimeUnit.DAY).toString())}){Icon(FieldIcons.ChevronRight,"Next ${if(view=="Month")"month" else if(view=="Week")"week" else "day"}")}
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-        for(mode in listOf("Day","Week","Month","Agenda"))FilterChip(view==mode,{selectView(mode)},{Text(mode)})
-    }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){SecondaryButton(onClick={calendarOptions=!calendarOptions}){Text("Calendar options "+if(calendarOptions)"▴"else"▾")};SecondaryButton(onClick={selectDate(today.toString())}){Text("Today")}}
+    ViewSwitcher(listOf("Day","Week","Month","Agenda"),view,Modifier.padding(bottom=8.dp)){selectView(it)}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){ExpandButton("Calendar options",calendarOptions,{calendarOptions=!calendarOptions});SecondaryButton(onClick={selectDate(today.toString())}){Text("Today")}}
     if(calendarOptions&&!mealsOnly&&mealChange!=null)Row(verticalAlignment=Alignment.CenterVertically){Switch(showMeals,mealChange,modifier=Modifier.semantics{contentDescription="Show meals in calendar"});Text("Show meals",Modifier.padding(start=8.dp))}
     if(calendarOptions)Row(verticalAlignment=Alignment.CenterVertically){Switch(federalHolidays,holidayChange,modifier=Modifier.semantics{contentDescription="Show US federal holidays"});Text("US federal holidays")}
 
-            newEvent?.let {create->Button(shape=ControlShape,onClick=create,modifier=Modifier.testTag("calendar-new-event")){Text(if(mealsOnly)"Plan food"else"New event")}}
+            newEvent?.let {create->PrimaryButton(shape=ControlShape,onClick=create,modifier=Modifier.testTag("calendar-new-event")){Text(if(mealsOnly)"Plan food"else"New event")}}
         }}
         item("calendar-days"){Column {
     if(view=="Month") {
@@ -97,7 +95,7 @@ import org.fieldnotes.domain.*
         if(view=="Day") {
             item("floating-items") {
                 val floating=entries.filter { it.startsAt==null||it.windowLabel!=null }
-                if(floating.isNotEmpty())Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){floating.forEach {entry->AssistChip(onClick={open(entry.record.id)},label={Text(entry.record.data.text("title")+" · "+(entry.windowLabel ?: entry.labels.joinToString(" · ")))})}}
+                if(floating.isNotEmpty())Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){floating.forEach {entry->AssistChip(modifier=Modifier.heightIn(min=ControlHeight),shape=ControlShape,onClick={open(entry.record.id)},label={Text(entry.record.data.text("title")+" · "+(entry.windowLabel ?: entry.labels.joinToString(" · ")))})}}
                 Text("Scroll the day · tap a time to add an event",style=MaterialTheme.typography.labelSmall)
                 SecondaryButton(onClick={
                     val now=Clock.System.now();val minute=if(selected==now.toLocalDateTime(zone).date)((now-selected.atStartOfDayIn(zone)).inWholeMinutes-30).coerceAtLeast(0)else 7*60L
@@ -202,7 +200,7 @@ import org.fieldnotes.domain.*
     }
     EditorDialog(onDismissRequest = close, title = { Text(if(record == null) "New calendar event" else "Calendar event") }, text = { ScrollableColumn( verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(title, { title = it.take(240) }, label = { Text("Title") }, enabled = writable)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){for(name in listOf("Schedule","Reminders","Details"))FilterChip(section==name,{section=name},{Text(name)})}
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){for(name in listOf("Schedule","Reminders","Details"))ChoiceChip(section==name,{section=name},{Text(name)})}
         if(section=="Schedule"){
         if(state.cache.supportsMeals())ViewChoice("Plan as",mealKind,listOf("" to "Calendar event","dinner" to "Food or occasion","prep" to "Prep session")){mealKind=it}
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(allDay, { allDay = it; }, enabled = writable); Text("All day") }
@@ -260,9 +258,9 @@ import org.fieldnotes.domain.*
         if(record!=null)Text(recordHistory(state.cache,record,zone),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if (record != null && revision != record.revision) { Text("Changed on another device. Your edits are kept. Close and reopen to load the latest event, or keep your edits for a new save.", color = MaterialTheme.colorScheme.error); SecondaryButton(onClick = { revision = record.revision }) { Text("Keep my edits") } }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    } }, confirmButton = { if(writable) Button(shape=ControlShape,onClick = { busy = true; scope.launch { try { val fields = fields(); if (record == null) model.enqueue("event.create", model.newId(), fields, null, basis) else { model.saveDraft(record.id, revision, fields, basis, "event.update"); model.submitDraft(record.id) }; model.requestSync(); close() } catch(e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = e.message } finally { busy = false } } }, enabled = !busy) { Text("Save event") } }, dismissButton = { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { if(record!=null&&writable)SecondaryButton(onClick={try{clone=fields()}catch(e:Exception){error=e.message}}){Text("Clone")} ; if(writable && record != null) SecondaryButton(dangerous=true,onClick = { confirmDelete=true }) { Text("Delete") }; SecondaryButton(onClick = close) { Text("Close") } } })
+    } }, confirmButton = { if(writable) PrimaryButton(shape=ControlShape,onClick = { busy = true; scope.launch { try { val fields = fields(); if (record == null) model.enqueue("event.create", model.newId(), fields, null, basis) else { model.saveDraft(record.id, revision, fields, basis, "event.update"); model.submitDraft(record.id) }; model.requestSync(); close() } catch(e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = e.message } finally { busy = false } } }, enabled = !busy) { Text("Save event") } }, dismissButton = { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { if(record!=null&&writable)SecondaryButton(onClick={try{clone=fields()}catch(e:Exception){error=e.message}}){Text("Clone")} ; if(writable && record != null) SecondaryButton(dangerous=true,onClick = { confirmDelete=true }) { Text("Delete") }; SecondaryButton(onClick = close) { Text("Close") } } })
     clone?.let{payload->CloneEventDialog(model,payload,basis,zone,{clone=null},{clone=null;close()},use24Hour=use24Hour)}
-    if(confirmDelete && record!=null) EditorDialog(onDismissRequest={confirmDelete=false},title={Text("Delete this event?")},text={Text("${record.data.text("title")} will be removed from the shared calendar when this device syncs.")},confirmButton={Button(shape=ControlShape,onClick={model.enqueueAsync("event.delete",record.id,obj(),record.revision,basis);confirmDelete=false;close()}){Text("Delete event")}},dismissButton={SecondaryButton(onClick={confirmDelete=false}){Text("Keep event")}})
+    if(confirmDelete && record!=null) EditorDialog(onDismissRequest={confirmDelete=false},title={Text("Delete this event?")},text={Text("${record.data.text("title")} will be removed from the shared calendar when this device syncs.")},confirmButton={PrimaryButton(shape=ControlShape,onClick={model.enqueueAsync("event.delete",record.id,obj(),record.revision,basis);confirmDelete=false;close()}){Text("Delete event")}},dismissButton={SecondaryButton(onClick={confirmDelete=false}){Text("Keep event")}})
 }
 
 @Composable internal fun TimeField(label: String, value: String, use24Hour: Boolean, enabled: Boolean = true, changed: (String) -> Unit) {
@@ -278,6 +276,6 @@ import org.fieldnotes.domain.*
         EditorDialog(onDismissRequest={show=false}, title={Text(label)}, text={Column(horizontalAlignment=Alignment.CenterHorizontally) {
             if(keyboard) TimeInput(picker,modifier=Modifier.testTag("time-input")) else TimePicker(picker,modifier=Modifier.testTag("clock-picker"))
             SecondaryButton(onClick={keyboard=!keyboard}) { Text(if(keyboard) "Use clock" else "Type a time") }
-        }}, confirmButton={Button(shape=ControlShape,onClick={changed(LocalTime(picker.hour,picker.minute).toString().take(5));show=false}){Text("Set time")}}, dismissButton={SecondaryButton(onClick={show=false}){Text("Cancel")}})
+        }}, confirmButton={PrimaryButton(shape=ControlShape,onClick={changed(LocalTime(picker.hour,picker.minute).toString().take(5));show=false}){Text("Set time")}}, dismissButton={SecondaryButton(onClick={show=false}){Text("Cancel")}})
     }
 }

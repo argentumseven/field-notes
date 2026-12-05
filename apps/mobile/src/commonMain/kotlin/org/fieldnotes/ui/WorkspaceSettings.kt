@@ -93,13 +93,13 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
                     }
                     SettingsFacet.APPEARANCE->{
                         Text("Theme",style=MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(theme in listOf("system","light","dark"))FilterChip(prefs.theme==theme,{model.launch{model.preferences{it.copy(theme=theme)}}},{Text(theme.replaceFirstChar{it.uppercase()})})}
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(theme in listOf("system","light","dark"))ChoiceChip(prefs.theme==theme,{model.launch{model.preferences{it.copy(theme=theme)}}},{Text(theme.replaceFirstChar{it.uppercase()})})}
                         Text("Calendar views and holiday display are available under Calendar options.")
                     }
                     SettingsFacet.PRIVACY->{
                         Text("App locking, reminder details and widget details are independent.")
                         SettingSwitch("Require a credential to open the app","Optional device-credential check. Reminders and widgets keep their own visibility choices.",prefs.appLock){val enabled=it;model.launch{model.preferences{it.copy(appLock=enabled)}}}
-                        if(prefs.appLock)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(minutes in listOf(1,5,15,30))FilterChip(prefs.lockMinutes==minutes,{model.launch{model.preferences{it.copy(lockMinutes=minutes)}}},{Text("$minutes min")})}
+                        if(prefs.appLock)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(minutes in listOf(1,5,15,30))ChoiceChip(prefs.lockMinutes==minutes,{model.launch{model.preferences{it.copy(lockMinutes=minutes)}}},{Text("$minutes min")})}
                         SettingSwitch("Notification details on the lock screen","Android's lock-screen settings also apply.",prefs.notificationOnLockScreen){val enabled=it;model.launch{model.preferences{it.copy(notificationOnLockScreen=enabled,notificationTitles=enabled||it.notificationTitles)}}}
                         SecondaryButton(onClick={select(SettingsFacet.WIDGETS)}){Text("Widget visibility ›")}
                     }

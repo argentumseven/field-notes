@@ -3064,3 +3064,128 @@ dialog {
     transition: none;
   }
 }
+
+/* -----------------------------------------------------------------
+   Control sizing · every control that can sit beside another one
+   (buttons, selects, text fields and segmented choices) shares one
+   height, so neighbours always line up. Compact variants change
+   padding and type, never height. Cards that are <button> elements
+   (rows, calendar slots, events) keep their own sizing rules.
+   ----------------------------------------------------------------- */
+:root {
+  --control-height: 40px;
+}
+button {
+  min-height: var(--control-height);
+}
+select,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+    [type="color"]
+  ):not([type="file"]) {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.task-view-select {
+  height: var(--control-height);
+  min-height: var(--control-height);
+}
+/* A segmented control is one 40px control; its choices fill it. */
+.segmented {
+  height: var(--control-height);
+  padding: 3px;
+  gap: 2px;
+  align-items: stretch;
+}
+.segmented button {
+  min-height: 0;
+  height: auto;
+  padding: 0 12px;
+  border-radius: 7px;
+}
+.meal-slot-add,
+.meal-suggestion-actions button,
+.checklist-actions .danger {
+  min-height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* Paired row actions: same box, same width, so neither looks lesser. */
+.meal-suggestion-actions button {
+  min-width: 84px;
+}
+.meal-suggestion-actions button.quiet {
+  background: transparent;
+  border-color: var(--outline);
+  color: var(--text);
+}
+.meal-suggestion-actions button.quiet:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+@media (max-width: 700px) {
+  .sidebar .nav-group .nav button,
+  .sidebar-bottom button {
+    min-height: var(--control-height);
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+/* Dropdowns: the drawn chevron used on the phone instead of the browser's
+   native arrow, so selects match buttons and menus. Inline SVG only. */
+select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a2b0c4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5 12 15l5.5-5.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+html[data-theme="light"] select:not([multiple]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235a687f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5 12 15l5.5-5.5'/%3E%3C/svg%3E");
+}
+select:not([multiple]):disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* Filter rows align on the control's bottom edge; the general label margin
+   would lift labelled selects 6px above unlabelled buttons. */
+.view-filters label {
+  margin: 0;
+}
+.view-filters > div {
+  display: grid;
+  gap: 5px;
+}
+/* Disclosures: the drawn chevron instead of the browser's ▸/▾ triangle.
+   :where() keeps this at element specificity so component rules still win.
+   Sidebar groups and the create menu draw their own markers. */
+:where(details:not(.nav-group):not(.create-menu)) > summary {
+  list-style: none;
+  cursor: pointer;
+}
+:where(details:not(.nav-group):not(.create-menu))
+  > summary::-webkit-details-marker {
+  display: none;
+}
+:where(details:not(.nav-group):not(.create-menu)) > summary::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  background: currentColor;
+  opacity: 0.7;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5 12 15l5.5-5.5'/%3E%3C/svg%3E")
+    center / 16px 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5 12 15l5.5-5.5'/%3E%3C/svg%3E")
+    center / 16px 16px no-repeat;
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+:where(details:not(.nav-group):not(.create-menu))[open] > summary::before {
+  transform: none;
+}

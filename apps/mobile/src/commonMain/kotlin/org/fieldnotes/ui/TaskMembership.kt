@@ -17,12 +17,10 @@ import org.fieldnotes.domain.*
     var expanded by remember { mutableStateOf(false) }
     Column {
         Box {
-            SecondaryButton(onClick={expanded=true},enabled=enabled) {
-                Text("Project or list: "+(workspaceContainers(cache).firstOrNull { it.record.id==value }?.record?.let {cache.projectGraph().path(it.id)} ?: if(value.isBlank())"None (Inbox)" else "Unavailable"))
-            }
-            DropdownMenu(expanded,{expanded=false}) {
-                DropdownMenuItem(text={Text("No project or list (Inbox)")},onClick={expanded=false;onChange("")})
-                workspaceContainers(cache).filter { !workOnly||it.record.kind=="project"||it.record.flag("items_are_tasks") }.forEach { row->DropdownMenuItem(text={Text(cache.projectGraph().path(row.record.id)+" · "+row.record.kind)},onClick={expanded=false;onChange(row.record.id)}) }
+            PickerButton("Project or list",workspaceContainers(cache).firstOrNull { it.record.id==value }?.record?.let {cache.projectGraph().path(it.id)} ?: if(value.isBlank())"None (Inbox)" else "Unavailable",expanded,{expanded=true},enabled=enabled)
+            FieldMenu(expanded,{expanded=false}) {
+                FieldMenuItem("No project or list (Inbox)",{expanded=false;onChange("")},FieldIcons.Inbox,selected=value.isBlank())
+                workspaceContainers(cache).filter { !workOnly||it.record.kind=="project"||it.record.flag("items_are_tasks") }.forEach { row->FieldMenuItem(cache.projectGraph().path(row.record.id)+" · "+row.record.kind,{expanded=false;onChange(row.record.id)},if(row.record.kind=="list")FieldIcons.Lists else FieldIcons.Folder,selected=value==row.record.id) }
             }
         }
         Text("Choose a project, or No project or list to keep this task in Inbox.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -50,7 +48,7 @@ import org.fieldnotes.domain.*
             }
         }
         error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-    }},confirmButton={Button(shape=ControlShape,enabled=selected!=null&&!busy,onClick={busy=true;scope.launch {
+    }},confirmButton={PrimaryButton(shape=ControlShape,enabled=selected!=null&&!busy,onClick={busy=true;scope.launch {
         try { val task=tasks.first {it.id==selected};model.moveTask(task.id,project.id,task.revision,basis);close();model.launch {model.sync()} }
         catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;error=e.message}
         finally {busy=false}

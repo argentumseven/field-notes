@@ -86,7 +86,7 @@ import org.fieldnotes.domain.*
                         Text("Preview expires ${historyMoment(plan.expires_at,zone,use24Hour)}. Any intervening changes require a fresh review.",style=MaterialTheme.typography.bodySmall)
                         if(plan.confirmation_phrase.isBlank())Text("Update the paired server to use the required restore confirmation safeguards.",color=MaterialTheme.colorScheme.error)
                         if(plan.change_count==0)Text("Content already matches this saved state.")
-                        Button(shape=ControlShape,onClick={problem="";confirming=true},enabled=!busy&&state.cache.recoveryPending==null&&plan.change_count>0&&plan.confirmation_phrase.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Continue to restore confirmation")}
+                        PrimaryButton(shape=ControlShape,onClick={problem="";confirming=true},enabled=!busy&&state.cache.recoveryPending==null&&plan.change_count>0&&plan.confirmation_phrase.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Continue to restore confirmation")}
                         SecondaryButton(onClick={preview=null},enabled=!busy){Text("Back to saved states")}
                     }}
                 }else {
@@ -94,7 +94,7 @@ import org.fieldnotes.domain.*
                         Text(if(target==null)"Save household content, comments and attached images together. Checkpoints do not contain accounts or security settings." else "Each version is one complete item state. Task versions include comments and attachments. Project and list versions restore the collection’s own details; current tasks stay as they are. Use a content checkpoint to restore all household content together. Later states stay available.")
                         if(target==null&&actor?.role in setOf("owner","admin")){
                             OutlinedTextField(name,{name=it.take(120)},label={Text("Checkpoint name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                            Button(shape=ControlShape,onClick={run{model.createCheckpoint(name);name="";done="Content checkpoint saved.";load()}},enabled=!busy&&name.isNotBlank()&&state.cache.recoveryPending==null){Text("Save content checkpoint")}
+                            PrimaryButton(shape=ControlShape,onClick={run{model.createCheckpoint(name);name="";done="Content checkpoint saved.";load()}},enabled=!busy&&name.isNotBlank()&&state.cache.recoveryPending==null){Text("Save content checkpoint")}
                         }
                         SecondaryButton(onClick={run{load()}},enabled=!busy){Text("Refresh saved states")}
                     }}
@@ -147,15 +147,15 @@ import org.fieldnotes.domain.*
         OutlinedTextField(password,{password=it},label={Text("Your account password")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false),visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
         if(problem.isNotBlank())Text(problem,color=MaterialTheme.colorScheme.error)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-    }},confirmButton={Button(shape=ControlShape,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),enabled=enabled&&!busy&&phrase.isNotBlank()&&confirmation==phrase&&reviewed&&password.isNotBlank(),onClick={val secret=password;password="";onConfirm(confirmation,secret)}){Text(title)}},dismissButton={SecondaryButton(onClick=onDismiss,enabled=!busy){Text("Cancel")}})
+    }},confirmButton={PrimaryButton(shape=ControlShape,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),enabled=enabled&&!busy&&phrase.isNotBlank()&&confirmation==phrase&&reviewed&&password.isNotBlank(),onClick={val secret=password;password="";onConfirm(confirmation,secret)}){Text(title)}},dismissButton={SecondaryButton(onClick=onDismiss,enabled=!busy){Text("Cancel")}})
 }
 
 @Composable private fun ItemStatePanel(pair:ItemStatePair,index:Long,zone:TimeZone,use24Hour:Boolean) {
     var saved by remember(index){mutableStateOf(true)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected=saved,onClick={saved=true},label={Text("Selected state #$index")},shape=ControlShape)
-            FilterChip(selected=!saved,onClick={saved=false},label={Text("Current state")},shape=ControlShape)
+            ChoiceChip(selected=saved,onClick={saved=true},label={Text("Selected state #$index")},shape=ControlShape)
+            ChoiceChip(selected=!saved,onClick={saved=false},label={Text("Current state")},shape=ControlShape)
         }
         val state=if(saved)pair.saved else pair.current
         OutlinedCard(Modifier.fillMaxWidth()) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {

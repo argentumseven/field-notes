@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.datetime.*
 import kotlinx.serialization.json.*
 import org.fieldnotes.domain.*
@@ -28,7 +29,17 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  val shopping=state?.takeIf{it.cache.supportsMealGroceries()}?.let{s->remember(s.cache,first,end){MealShopping.summary(projectRecords(s.cache).map{it.record},first,zone,Clock.System.now().epochSeconds,s.cache.preferences.mealHave,first.daysUntil(end))}}
  VisibleLazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
  item{header();Text("Meals",style=MaterialTheme.typography.headlineSmall);Text("Plan breakfast, lunch and dinner. Ready times anchor preparation; missing ingredients reach Groceries only when you choose.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
- item{Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){for(mode in listOf("Day","Week","Month"))FilterChip(view==mode,{selectView(mode)},{Text(mode)})};Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){SecondaryButton(onClick={selectDay((if(view=="Month")first.minus(1,DateTimeUnit.MONTH)else first.minus(if(view=="Week")7 else 1,DateTimeUnit.DAY)).toString())}){Text("Previous")};SecondaryButton(onClick={selectDay((if(view=="Month")end else first.plus(if(view=="Week")7 else 1,DateTimeUnit.DAY)).toString())}){Text("Next")}};if(canCreate)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={create("dinner")},shape=ControlShape){Text("Plan food")};SecondaryButton(onClick={create("prep")}){Text("Plan prep")}}}
+ item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+  ViewSwitcher(listOf("Day","Week","Month"),view){selectView(it)}
+  // Same date navigation as Calendar: arrows, then the range they move through.
+  val unit=when(view){"Month"->"month";"Week"->"week";else->"day"}
+  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+   IconControl(onClick={selectDay((if(view=="Month")first.minus(1,DateTimeUnit.MONTH)else first.minus(if(view=="Week")7 else 1,DateTimeUnit.DAY)).toString())}){Icon(FieldIcons.ChevronLeft,"Previous $unit")}
+   IconControl(onClick={selectDay((if(view=="Month")end else first.plus(if(view=="Week")7 else 1,DateTimeUnit.DAY)).toString())}){Icon(FieldIcons.ChevronRight,"Next $unit")}
+   Text(when(view){"Month"->first.month.name.lowercase().replaceFirstChar{it.uppercase()}+" ${first.year}";"Week"->"${shortRange(first,end.minus(1,DateTimeUnit.DAY))}";else->friendlyDate(first)},Modifier.weight(1f).padding(start=4.dp),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+  }
+  if(canCreate)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){PrimaryButton(onClick={create("dinner")},modifier=Modifier.weight(1f)){Text("Plan food")};SecondaryButton(onClick={create("prep")},modifier=Modifier.weight(1f)){Text("Plan prep")}}
+ }}
  if(shopping!=null&&state!=null)item("meal-shopping"){MealShoppingCard(state,openList)}
  fun on(date:LocalDate)=meals.filter{r->if(r.flag("all_day"))r.data.text("start_date")<=date.toString()&&r.data.text("end_date")>date.toString()else Instant.fromEpochSeconds(r.data.number("starts_at")).toLocalDateTime(zone).date==date}
  val days=(0 until first.daysUntil(end)).map{first.plus(it,DateTimeUnit.DAY)}
@@ -50,7 +61,7 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
       Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)){Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
        Text(name.uppercase(),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
        for(r in slot)MealCard(r,zone,shopping,open)
-       if(slot.isEmpty()&&canCreate)TextButton(onClick={selectDay(date.toString());createAt("dinner",clock)},modifier=Modifier.semantics{contentDescription="Plan ${name.lowercase()} on ${friendlyDate(date)}"}){Text("+ $name")}
+       if(slot.isEmpty()&&canCreate)QuietButton(onClick={selectDay(date.toString());createAt("dinner",clock)},modifier=Modifier.semantics{contentDescription="Plan ${name.lowercase()} on ${friendlyDate(date)}"}){Text("+ $name")}
        else if(slot.isEmpty())Text("—",color=MaterialTheme.colorScheme.onSurfaceVariant)
       }}
      }
@@ -95,10 +106,10 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  for(t in times){HorizontalDivider();Text(t.stage.name,style=MaterialTheme.typography.titleMedium);Text("${t.item.name} · ${t.progress?.state?:"planned"}");Text(if(t.progress?.state=="done")"Completed "+cookingClock(t.end,zone)else cookingClock(t.start,zone)+" → "+cookingClock(t.end,zone));if(t.stage.after.isNotEmpty())Text("After "+t.stage.after.mapNotNull{id->times.find{it.stage.id==id}?.stage?.name}.joinToString());if(t.item.notes.isNotBlank())Text(t.item.notes);if(t.stage.notes.isNotBlank())Text(t.stage.notes)
  if(writable)Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){if(t.progress?.state!="done"){SecondaryButton(onClick={if(t.stage.after.any{id->plan.progress.none{it.occurrence==occurrence&&it.stage_id==id&&it.state=="done"}})warning=t else change(t,"running")}){Text(if(t.progress==null)"Start now"else"Restart timer")};SecondaryButton(onClick={change(t,"done")}){Text("Done")}};if(t.progress!=null)SecondaryButton(onClick={reset=t}){Text("Reset")}}}
  }
- }},confirmButton={if(writable&&!record.flag("all_day"))Button(shape=ControlShape,onClick={edit=true}){Text("Edit preparation")}},dismissButton={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){if(mayEdit)SecondaryButton(onClick=editSchedule){Text("Schedule")};SecondaryButton(onClick=close){Text("Close")}}})
- if(clearHistory)EditorDialog(onDismissRequest={clearHistory=false},title={Text("Clear older completed history?")},text={Text("Clear completed phases for meals served more than 24 hours ago. Current and future meals and running timers are kept.")},confirmButton={Button(onClick={model.enqueueAsync("event.meal_clear",record.id,obj(),record.revision,state.cache.snapshot!!.basis);clearHistory=false}){Text("Clear history")}},dismissButton={SecondaryButton(onClick={clearHistory=false}){Text("Keep history")}})
- if(reset!=null)EditorDialog(onDismissRequest={reset=null},title={Text("Reset this phase?")},text={Text("Its timer and completion will be cleared for this date.")},confirmButton={Button(onClick={reset?.let{change(it,"planned")};reset=null}){Text("Reset phase")}},dismissButton={SecondaryButton(onClick={reset=null}){Text("Keep phase")}})
- if(warning!=null)EditorDialog(onDismissRequest={warning=null},title={Text("Start before prerequisites are complete?")},text={Text("Check that the required work is ready before starting this phase.")},confirmButton={Button(onClick={warning?.let{change(it,"running")};warning=null}){Text("Start phase")}},dismissButton={SecondaryButton(onClick={warning=null}){Text("Cancel")}})
+ }},confirmButton={if(writable&&!record.flag("all_day"))PrimaryButton(shape=ControlShape,onClick={edit=true}){Text("Edit preparation")}},dismissButton={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){if(mayEdit)SecondaryButton(onClick=editSchedule){Text("Schedule")};SecondaryButton(onClick=close){Text("Close")}}})
+ if(clearHistory)EditorDialog(onDismissRequest={clearHistory=false},title={Text("Clear older completed history?")},text={Text("Clear completed phases for meals served more than 24 hours ago. Current and future meals and running timers are kept.")},confirmButton={PrimaryButton(onClick={model.enqueueAsync("event.meal_clear",record.id,obj(),record.revision,state.cache.snapshot!!.basis);clearHistory=false}){Text("Clear history")}},dismissButton={SecondaryButton(onClick={clearHistory=false}){Text("Keep history")}})
+ if(reset!=null)EditorDialog(onDismissRequest={reset=null},title={Text("Reset this phase?")},text={Text("Its timer and completion will be cleared for this date.")},confirmButton={PrimaryButton(onClick={reset?.let{change(it,"planned")};reset=null}){Text("Reset phase")}},dismissButton={SecondaryButton(onClick={reset=null}){Text("Keep phase")}})
+ if(warning!=null)EditorDialog(onDismissRequest={warning=null},title={Text("Start before prerequisites are complete?")},text={Text("Check that the required work is ready before starting this phase.")},confirmButton={PrimaryButton(onClick={warning?.let{change(it,"running")};warning=null}){Text("Start phase")}},dismissButton={SecondaryButton(onClick={warning=null}){Text("Cancel")}})
  if(edit)CookingEditor(model,state,record,device){edit=false}
 }
 @Composable internal fun CookingEditor(model:Workspace,state:WorkspaceState,record:Record,device:DeviceActions,close:()->Unit){
@@ -122,8 +133,16 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){SecondaryButton(onClick={itemChanged(item.copy(stages=item.stages+CookingStage(model.newId(),"",after=item.stages.lastOrNull()?.let{listOf(it.id)}?:emptyList())))},enabled=item.stages.size<12){Text("Add phase")};SecondaryButton(onClick={remove=item.id to null}){Text("Remove item")}}
  }
  SecondaryButton(onClick={changed(plan.copy(items=plan.items+CookingItem(model.newId(),"")))},enabled=plan.items.size<24){Text("Add item")};SecondaryButton(onClick={sound=true}){Text("Cooking reminder sound")}
- }},confirmButton={Button(shape=ControlShape,onClick={try{cookingSchedule(plan,record.data.number("starts_at"));model.launch{try{model.saveDraft(record.id,revision,fields(),basis,"event.update");model.submitDraft(record.id);model.requestSync();close()}catch(e:Exception){error=e.message}}}catch(e:Exception){error=e.message}}){Text("Save preparation")}},dismissButton={SecondaryButton(onClick=close){Text("Close")}})
+ }},confirmButton={PrimaryButton(shape=ControlShape,onClick={try{cookingSchedule(plan,record.data.number("starts_at"));model.launch{try{model.saveDraft(record.id,revision,fields(),basis,"event.update");model.submitDraft(record.id);model.requestSync();close()}catch(e:Exception){error=e.message}}}catch(e:Exception){error=e.message}}){Text("Save preparation")}},dismissButton={SecondaryButton(onClick=close){Text("Close")}})
  if(sound)SoundProfileDialog(plan.profile,device.previewSound,settings,{sound=false}){changed(plan.copy(profile=it));sound=false}
- remove?.let{target->EditorDialog(onDismissRequest={remove=null},title={Text("Remove ${if(target.second==null)"item"else"phase"}?")},text={Text("Its phases, reminders and dependency links will be removed when you save.")},confirmButton={Button(onClick={val ids=plan.items.filter{it.id==target.first}.flatMap{it.stages}.filter{target.second==null||it.id==target.second}.map{it.id}.toSet();changed(plan.copy(items=plan.items.filterNot{it.id==target.first&&target.second==null}.map{i->i.copy(stages=i.stages.filter{it.id !in ids}.map{s->s.copy(after=s.after.filter{it !in ids})})},progress=plan.progress.filter{it.stage_id !in ids}));remove=null}){Text("Remove")}},dismissButton={SecondaryButton(onClick={remove=null}){Text("Keep")}})}
+ remove?.let{target->EditorDialog(onDismissRequest={remove=null},title={Text("Remove ${if(target.second==null)"item"else"phase"}?")},text={Text("Its phases, reminders and dependency links will be removed when you save.")},confirmButton={PrimaryButton(onClick={val ids=plan.items.filter{it.id==target.first}.flatMap{it.stages}.filter{target.second==null||it.id==target.second}.map{it.id}.toSet();changed(plan.copy(items=plan.items.filterNot{it.id==target.first&&target.second==null}.map{i->i.copy(stages=i.stages.filter{it.id !in ids}.map{s->s.copy(after=s.after.filter{it !in ids})})},progress=plan.progress.filter{it.stage_id !in ids}));remove=null}){Text("Remove")}},dismissButton={SecondaryButton(onClick={remove=null}){Text("Keep")}})}
 }
 @Composable private fun CookingNumber(label:String,value:Int,changed:(Int)->Unit){var text by rememberSaveable(label){mutableStateOf(value.toString())};OutlinedTextField(text,{next->if(next.isEmpty()||next.all{it.isDigit()}){text=next;changed(next.toIntOrNull()?:-1)}},label={Text(label)},isError=text.toIntOrNull()?.let{it !in 0..20160}?:true,modifier=Modifier.fillMaxWidth())}
+
+/** "Nov 29 – Dec 5, 2026", or "Dec 6 – 12, 2026" within one month. */
+internal fun shortRange(from:LocalDate,to:LocalDate):String {
+    fun m(d:LocalDate)=d.month.name.take(3).lowercase().replaceFirstChar{it.uppercase()}
+    return if(from.month==to.month&&from.year==to.year)"${m(from)} ${from.dayOfMonth} – ${to.dayOfMonth}, ${to.year}"
+    else if(from.year==to.year)"${m(from)} ${from.dayOfMonth} – ${m(to)} ${to.dayOfMonth}, ${to.year}"
+    else "${m(from)} ${from.dayOfMonth}, ${from.year} – ${m(to)} ${to.dayOfMonth}, ${to.year}"
+}

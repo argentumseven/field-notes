@@ -56,10 +56,10 @@ import org.fieldnotes.domain.*
     FieldNotesTheme(state.cache.preferences.theme) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when {
-                !state.ready -> Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.Center) { Text("Opening encrypted workspace"); state.error?.let { ErrorText(it); Button(shape=ControlShape,onClick = { model.launch { model.initialize() } }) { Text("Retry") }; if(deviceActions.androidDelivery)SecondaryButton(onClick=deviceActions.appSettings){Text("Android app settings and removal")} } ?: CircularProgressIndicator() }
+                !state.ready -> Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.Center) { Text("Opening encrypted workspace"); state.error?.let { ErrorText(it); PrimaryButton(shape=ControlShape,onClick = { model.launch { model.initialize() } }) { Text("Retry") }; if(deviceActions.androidDelivery)SecondaryButton(onClick=deviceActions.appSettings){Text("Android app settings and removal")} } ?: CircularProgressIndicator() }
                 (state.cache.enrollment?.stage?.let { it != "sign_in" } == true) || state.cache.config == null -> EnrollmentScreen(model, state, invitationCode, scanInvitation, enrollmentPolling, invitationScanError, invitationSequence, copyText, chooseInvitationImage)
                 state.needsLogin -> LoginScreen(model, state, copyText,deviceActions)
-                state.cache.snapshot == null -> Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.Center) { Text("Connected. Download your workspace."); state.error?.let { ErrorText(it) }; Button(shape=ControlShape,onClick = { model.launch { model.sync() } }) { Text("Sync workspace") };if(deviceActions.androidDelivery)AppUpdatesCard(deviceActions) }
+                state.cache.snapshot == null -> Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.Center) { Text("Connected. Download your workspace."); state.error?.let { ErrorText(it) }; PrimaryButton(shape=ControlShape,onClick = { model.launch { model.sync() } }) { Text("Sync workspace") };if(deviceActions.androidDelivery)AppUpdatesCard(deviceActions) }
                 else -> WorkspaceScreen(model, state, copyText, attachImage, configureBackground, registerBack, imageContent,deviceActions,requestedPage,requestedDate,navigationSequence,requestedRecord)
             }
         }
@@ -101,7 +101,7 @@ import org.fieldnotes.domain.*
             Text("This phone’s public key",style=MaterialTheme.typography.labelLarge)
             SelectionContainer { Text(public,style=MaterialTheme.typography.bodySmall) }
             SecondaryButton(onClick={copy(public)},enabled=public.isNotEmpty()) { Text("Copy phone public key") }
-            Button(shape=ControlShape,onClick = { focus.clearFocus();scan() }, modifier = Modifier.fillMaxWidth().testTag("scan-invitation")) { Text("Scan invitation QR") }
+            PrimaryButton(shape=ControlShape,onClick = { focus.clearFocus();scan() }, modifier = Modifier.fillMaxWidth().testTag("scan-invitation")) { Text("Scan invitation QR") }
             SecondaryButton(onClick={focus.clearFocus();chooseImage()},modifier=Modifier.fillMaxWidth()) { Text("Choose a QR image") }
             scanError?.let { ErrorText(it) }
             OutlinedTextField(raw, { raw = it; invitation = null; trusted = false }, Modifier.fillMaxWidth(), label = { Text("Or paste invitation") }, minLines = 2, maxLines = 4, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
@@ -113,7 +113,7 @@ import org.fieldnotes.domain.*
                 Column(Modifier.fillMaxWidth().bringIntoViewRequester(phoneField),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth().testTag("phone-name").onFocusChanged { nameFocused=it.isFocused }, label = { Text("Phone name") },singleLine=true,keyboardOptions=KeyboardOptions(autoCorrectEnabled=false,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={focus.clearFocus()}))
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(trusted, { trusted = it }); Text("This invitation came from my trusted home server.", Modifier.weight(1f)) }
-                Button(shape=ControlShape,onClick = { focus.clearFocus();busy = true; model.launch { try { model.beginEnrollment(invite, name); model.advanceEnrollment() } finally { busy = false } } }, enabled = trusted && name.isNotBlank() && !busy) { Text("Request enrollment") }
+                PrimaryButton(shape=ControlShape,onClick = { focus.clearFocus();busy = true; model.launch { try { model.beginEnrollment(invite, name); model.advanceEnrollment() } finally { busy = false } } }, enabled = trusted && name.isNotBlank() && !busy) { Text("Request enrollment") }
                 }
                 SecondaryButton(onClick={focus.clearFocus();invitation=null;trusted=false;error=null}) { Text("Use a different invitation") }
             }
@@ -144,7 +144,7 @@ import org.fieldnotes.domain.*
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("Password") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation())
         state.error?.let { ErrorText(it) }
         if (state.cache.enrollment != null) SecondaryButton(onClick = { model.launch { model.enrollmentSignIn(false) } }) { Text("Back to enrollment") }
-        Button(shape=ControlShape,onClick = { busy = true; model.launch { try { model.login(name, password); model.sync() } finally { password = ""; busy = false } } }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp), enabled = !busy && name.isNotBlank() && password.isNotEmpty()) { Text(if (busy) "Signing in…" else "Sign in") }
+        PrimaryButton(shape=ControlShape,onClick = { busy = true; model.launch { try { model.login(name, password); model.sync() } finally { password = ""; busy = false } } }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp), enabled = !busy && name.isNotBlank() && password.isNotEmpty()) { Text(if (busy) "Signing in…" else "Sign in") }
         if(device.androidDelivery&&state.cache.snapshot!=null)DataTransferCard(state.cache,device)
         SecondaryButton(onClick = { review = true }) { Text("Review retained changes") }
         SecondaryButton(onClick = { reset = true }, enabled = state.cache.outbox.isEmpty() && state.cache.conflicts.isEmpty() && state.cache.drafts.isEmpty() && state.cache.recoveryPending==null) { Text("Enroll this phone again") }
@@ -245,28 +245,27 @@ import org.fieldnotes.domain.*
     else if (selected != null && current?.record?.kind == "task"&&referenceList==null) {
         TaskScreen(model,state,current,{selected=null},attach,image,device){cid->navigate("Tasks",cid)}
     }
-    else ModalNavigationDrawer(drawerState=drawer,drawerContent={ModalDrawerSheet { Column(Modifier.fillMaxHeight().plannerScroll().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text("Workspace",Modifier.padding(14.dp),style=MaterialTheme.typography.titleLarge)
-        DrawerGroup("Plan",listOf("Calendar","Meals","Tasks","Focus","Later & reminders"),navigationPage,navigate={navigate(it)})
-        DrawerGroup("Library",listOf("Lists","Projects","Notes","Recipes","History"),navigationPage,navigate={navigate(it)})
-        DrawerGroup("Task views",listOf("Inbox","My tasks","Assignments","Unassigned","Unscheduled","Waiting","Completed"),navigationPage,initiallyOpen=false,navigate={navigate(it)})
-
-    } }}) { Scaffold(topBar = { TopAppBar(title = { Column { Brand(activeContainer?.data?.text("title") ?: "Field Notes");if(scrollingHeader)SyncStatusLine(state,compact=true) } }, navigationIcon={OutlinedIconButton(shape=ControlShape,onClick={uiScope.launch { drawer.open() }}){Icon(Icons.Outlined.Menu,"Browse workspace")}},actions = {
-        OutlinedIconButton(shape=ControlShape,onClick = { model.requestSync() }, enabled = !state.syncing) { Icon(Icons.Outlined.Refresh, "Sync now") }
-        Box { OutlinedIconButton(shape=ControlShape,onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Workspace menu") }; DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Retained changes (${state.cache.conflicts.size + state.cache.drafts.size})") }, onClick = { menu = false; changes = true })
-            DropdownMenuItem(text = { Text("Settings & widgets") }, onClick = { menu = false; settingsFacet=null;settings = true })
+    else ModalNavigationDrawer(drawerState=drawer,drawerContent={WorkspaceDrawer(state.cache.snapshot?.actor?.let{"${it.name} · ${it.role}"}.orEmpty(),navigationPage){navigate(it)}}) { Scaffold(topBar = { TopAppBar(title = { Column { Brand(activeContainer?.data?.text("title") ?: "Field Notes");if(scrollingHeader)SyncStatusLine(state,compact=true) } }, navigationIcon={IconControl(shape=ControlShape,onClick={uiScope.launch { drawer.open() }},modifier=Modifier.padding(start=4.dp)){Icon(Icons.Outlined.Menu,"Browse workspace")}},actions = {
+        IconControl(shape=ControlShape,onClick = { model.requestSync() }, enabled = !state.syncing) { Icon(Icons.Outlined.Refresh, "Sync now") }
+        Spacer(Modifier.width(8.dp))
+        Box { IconControl(shape=ControlShape,onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Workspace menu") }; FieldMenu(menu, { menu = false }) {
+            FieldMenuItem("Retained changes (${state.cache.conflicts.size + state.cache.drafts.size})", { menu = false; changes = true }, FieldIcons.Layers)
+            FieldMenuItem("Settings & widgets", { menu = false; settingsFacet=null;settings = true }, FieldIcons.Sliders)
             if (writable) {
-                DropdownMenuItem(text={Text("New task")},enabled=!workClosed,onClick={menu=false;addTask=true})
-                DropdownMenuItem(text={Text("New list")},onClick={menu=false;addList=true})
-                DropdownMenuItem(text={Text("New project")},onClick={menu=false;addProject=true})
-                DropdownMenuItem(text={Text("New note")},onClick={menu=false;addNote=true})
-                projects.firstOrNull { it.record.id==project }?.let { c->DropdownMenuItem(text={Text("Edit ${c.record.kind}")},onClick={menu=false;editingContainer=c.record}) }
+                FieldMenuDivider();FieldMenuLabel("Create")
+                FieldMenuItem("New task",{menu=false;addTask=true},FieldIcons.Tasks,enabled=!workClosed)
+                FieldMenuItem("New list",{menu=false;addList=true},FieldIcons.Lists)
+                FieldMenuItem("New project",{menu=false;addProject=true},FieldIcons.Folder)
+                FieldMenuItem("New note",{menu=false;addNote=true},FieldIcons.Note)
+                projects.firstOrNull { it.record.id==project }?.let { c->FieldMenuItem("Edit ${c.record.kind}",{menu=false;editingContainer=c.record},FieldIcons.Pencil) }
             }
-            DropdownMenuItem(text = { Text("Sign out") }, onClick = { menu = false; model.launch { model.logout() } })
+            FieldMenuDivider()
+            FieldMenuItem("Sign out", { menu = false; model.launch { model.logout() } }, FieldIcons.SignOut)
         } }
+        Spacer(Modifier.width(8.dp))
     }) }, snackbarHost = { SnackbarHost(snackbar) }, bottomBar = { NavigationBar(tonalElevation = 0.dp) {
-        listOf("Calendar" to Icons.Outlined.DateRange, "Tasks" to Icons.Outlined.List, "Lists" to Icons.Outlined.List).forEach { (label, icon) -> NavigationBarItem(modifier=Modifier.testTag("nav-"+label.lowercase()),selected = navigationPage==label, onClick = { navigate(label) }, icon = { Icon(if(label == "Focus") Icons.Outlined.PlayArrow else icon, null) }, label = { Text(label) }) }
+        listOf("Calendar", "Tasks", "Lists").forEach { label -> NavigationBarItem(modifier=Modifier.testTag("nav-"+label.lowercase()),selected = navigationPage==label, onClick = { navigate(label) }, icon = { Icon(FieldIcons.forView(label), null) }, label = { Text(label) },
+            colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedIconColor=MaterialTheme.colorScheme.primary,selectedTextColor=MaterialTheme.colorScheme.primary)) }
     } }, floatingActionButton = { if (writable&&page !in setOf("History","Calendar","Meals")&&!workClosed&&(page!="Recipes"||state.cache.supportsPlannerDetails())) ExtendedFloatingActionButton(shape=ControlShape,onClick = { if (page == "Calendar") {eventStartClock=null;addEvent = true} else if(page in setOf("Notes","Later & reminders","Recipes"))addNote=true else if(page=="Lists"||page=="Collections")addList=true else if(page=="Projects")addProject=true else addTask = true }, icon={ Icon(Icons.Outlined.Add, "Add") }, text={ Text(when(page) { "Calendar" -> "New event"; "Notes" -> "New note"; "Recipes" -> "New recipe"; "Later & reminders" -> "New reminder note"; "Collections","Lists" -> "New list"; "Projects" -> "New project"; else -> if(projects.find { it.record.id==project }?.record?.kind=="list")"Add item" else "New task" }) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().padding(horizontal = 18.dp)) {
             val workspaceHeader:@Composable ()->Unit={
@@ -275,7 +274,7 @@ import org.fieldnotes.domain.*
             if(!state.cache.preferences.visibilityChoiceSeen&&(!state.cache.preferences.notificationTitles||!state.cache.preferences.widgetTitles))OutlinedCard(Modifier.fillMaxWidth().padding(vertical=6.dp)) {Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Make your schedule visible at a glance",style=MaterialTheme.typography.titleSmall)
                 Text("Show full reminder and widget details while unlocked. Lock-screen visibility and the optional app lock remain separate.",style=MaterialTheme.typography.bodySmall)
-                Button(shape=ControlShape,onClick={model.launch{model.preferences(state.cache.preferences.copy(notificationTitles=true,widgetTitles=true,visibilityChoiceSeen=true))}}){Text("Show reminder and widget details")}
+                PrimaryButton(shape=ControlShape,onClick={model.launch{model.preferences(state.cache.preferences.copy(notificationTitles=true,widgetTitles=true,visibilityChoiceSeen=true))}}){Text("Show reminder and widget details")}
                 SecondaryButton(onClick={model.launch{model.preferences(state.cache.preferences.copy(visibilityChoiceSeen=true))}}){Text("Keep current visibility")}
             }}
             val issue=state.problem ?: device.warning.takeIf{it.isNotBlank()} ?: device.update.message.takeIf{device.update.problem} ?: reminderCompatibilityWarning(state.cache)
@@ -320,9 +319,9 @@ import org.fieldnotes.domain.*
                 if(scrollingHeader)workspaceHeader()
                 Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(query, { query = it }, Modifier.weight(1f), placeholder = { Text(if(page=="Recipes")"Search recipes" else if(page in setOf("Notes","Later & reminders"))"Search notes" else "Search tasks") }, singleLine = true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus()}))
-                    if(page !in setOf("Notes","Later & reminders","Recipes")) Box { OutlinedIconButton(shape=ControlShape,onClick = { projectsMenu = true }) { Icon(Icons.Outlined.List, "Filter lists and projects") }; DropdownMenu(projectsMenu, { projectsMenu = false }) {
-                        DropdownMenuItem(text = { Text("All tasks") }, onClick = { project = null; projectsMenu = false })
-                        projects.forEach { p -> DropdownMenuItem(text = { Text(p.record.data.text("title")) }, onClick = { project = p.record.id; projectsMenu = false }) }
+                    if(page !in setOf("Notes","Later & reminders","Recipes")) Box { IconControl(shape=ControlShape,onClick = { projectsMenu = true }) { Icon(FieldIcons.Folder, "Filter lists and projects") }; FieldMenu(projectsMenu, { projectsMenu = false }) {
+                        FieldMenuItem("All tasks", { project = null; projectsMenu = false }, FieldIcons.Tasks, selected = project == null)
+                        projects.forEach { p -> FieldMenuItem(p.record.data.text("title"), { project = p.record.id; projectsMenu = false }, if(p.record.kind=="list") FieldIcons.Lists else FieldIcons.Folder, selected = project == p.record.id) }
                     } }
                 }
                 if (page == "Focus") Text("Ranked by priority, time and effort. Tap a task for the calculation.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 10.dp))
@@ -422,7 +421,7 @@ import org.fieldnotes.domain.*
     LaunchedEffect(task.revision, visible.pending) {
         if (!dirty && !visible.pending && !staleWorkspace) { category=task.data.text("category","general");itemCategory=task.data.text("item_category");container=task.data.text("project_id"); title = task.data.text("title"); notes = task.data.text("notes"); due = task.data.text("due"); assignee = task.data.text("assignee"); priority = task.data.number("priority", 3).toInt(); planned = task.data.text("planned_for"); effort = task.data.number("estimate_minutes").toString(); pinned = task.flag("pinned"); blocked = task.flag("blocked"); revision = task.revision }
     }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (visible.pending) "Pending confirmation" else "Task details") }, navigationIcon = { OutlinedIconButton(shape=ControlShape,onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(if (visible.pending) "Pending confirmation" else "Task details") }, navigationIcon = { IconControl(shape=ControlShape,onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { padding ->
         VisibleLazyColumn(Modifier.fillMaxSize().padding(padding).imePadding().testTag("task-details-content"), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { message->item { ErrorText(message) } }
             item {SyncStatusLine(state)}
@@ -430,10 +429,10 @@ import org.fieldnotes.domain.*
             item { Text(recordHistory(state.cache,task,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);if(supportsReminderEditor(state.cache,task))SecondaryButton(onClick={reminderDialog=true}){Text("Reminders & sound")} }
             item { OutlinedTextField(title, { if (it.length <= 240) { title = it; retain() } }, Modifier.fillMaxWidth(), label = { Text("Task title") }, enabled = writable && !saving && !staleWorkspace) }
             item { Box {
-                SecondaryButton(onClick={assigneeMenu=true},enabled=writable&&!saving&&!staleWorkspace&&state.cache.people.isNotEmpty()&&task.data.text("status")!="in_progress"){Text("Assigned to: "+if(assignee.isBlank())"Unassigned" else personName(state.cache,assignee))}
-                DropdownMenu(assigneeMenu,{assigneeMenu=false}){
-                    DropdownMenuItem(text={Text("Unassigned")},onClick={assignee="";assigneeMenu=false;retain()})
-                    state.cache.people.filter { it.can_assign }.forEach { person->DropdownMenuItem(text={Text(person.name)},onClick={assignee=person.id;assigneeMenu=false;retain()}) }
+                PickerButton("Assigned to",if(assignee.isBlank())"Unassigned" else personName(state.cache,assignee),assigneeMenu,{assigneeMenu=true},enabled=writable&&!saving&&!staleWorkspace&&state.cache.people.isNotEmpty()&&task.data.text("status")!="in_progress")
+                FieldMenu(assigneeMenu,{assigneeMenu=false}){
+                    FieldMenuItem("Unassigned",{assignee="";assigneeMenu=false;retain()},FieldIcons.PersonOff,selected=assignee.isBlank())
+                    state.cache.people.filter { it.can_assign }.forEach { person->FieldMenuItem(person.name,{assignee=person.id;assigneeMenu=false;retain()},FieldIcons.Person,selected=assignee==person.id) }
                 }
             };if(task.data.text("status")=="in_progress")Text("Release the task before changing its assignment.",style=MaterialTheme.typography.bodySmall)
               if(state.cache.people.isEmpty())Text("Update the server to enable assignments.",style=MaterialTheme.typography.bodySmall) }
@@ -448,7 +447,7 @@ import org.fieldnotes.domain.*
             item { DateField("Planned day", planned, writable && !saving && !staleWorkspace) { planned = it; retain() } }
             item { Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text("Priority",style=MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(p in 1..4)FilterChip(priority==p,{
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(p in 1..4)ChoiceChip(priority==p,{
                     if(priority!=p||task.data.number("priority",3).toInt()!=p){val previous=priority;priority=p;prioritySaving=true;model.launch {
                         try{model.setTaskPriority(task.id,p,basis);model.requestSync()}
                         catch(e:Exception){priority=previous;throw e}
@@ -468,7 +467,7 @@ import org.fieldnotes.domain.*
                     SecondaryButton(onClick = { revision = task.revision; retain() }) { Text("Keep draft for a new save") }
                 } }
             }
-            if (writable) item { Button(shape=ControlShape,onClick = { val data = fields(); val base = revision; saving = true; model.launch { try { model.saveDraft(task.id, base, data, basis); model.submitDraft(task.id); dirty = false } finally { saving = false }; model.sync() } }, enabled = title.isNotBlank() && !saving && !staleWorkspace) { Icon(Icons.Outlined.Done, null); Spacer(Modifier.width(8.dp)); Text("Save details") } }
+            if (writable) item { PrimaryButton(shape=ControlShape,onClick = { val data = fields(); val base = revision; saving = true; model.launch { try { model.saveDraft(task.id, base, data, basis); model.submitDraft(task.id); dirty = false } finally { saving = false }; model.sync() } }, enabled = title.isNotBlank() && !saving && !staleWorkspace) { Icon(Icons.Outlined.Done, null); Spacer(Modifier.width(8.dp)); Text("Save details") } }
             item { Text(when { visible.pending -> "This change is provisional until the server accepts it."; task.data.text("claimant").isNotBlank() -> "This task is claimed. Server authorization decides who can release or finish it."; else -> "Status: ${task.data.text("status").replace('_', ' ')}" }, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if(task.data.text("assignee").isNotBlank()&&task.data.text("assignee")!=state.cache.snapshot.actor.user_id&&task.data.text("status")=="todo")item { Text("Reassign this task to yourself before starting.",style=MaterialTheme.typography.bodySmall) }
             if(task.data.text("status")=="done"&&task.data.text("completed_by").isNotBlank())item { Text("Completed by "+personName(state.cache,task.data.text("completed_by")),style=MaterialTheme.typography.bodySmall) }
@@ -557,11 +556,11 @@ import org.fieldnotes.domain.*
     EditorDialog(onDismissRequest = { if (!busy) close() }, title = { Text(title) }, text = {
         Column { OutlinedTextField(text, { if (it.length <= maxLength) text = it }, label = { Text(label) }, enabled = !busy); error?.let { ErrorText(it) } }
     }, confirmButton = {
-        Button(shape=ControlShape,onClick = { busy = true; error = null; scope.launch { try { submit(text.trim()) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = e.message ?: "The change could not be saved." } finally { busy = false } } }, enabled = text.isNotBlank() && !busy) { Text(confirmLabel) }
+        PrimaryButton(shape=ControlShape,onClick = { busy = true; error = null; scope.launch { try { submit(text.trim()) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = e.message ?: "The change could not be saved." } finally { busy = false } } }, enabled = text.isNotBlank() && !busy) { Text(confirmLabel) }
     }, dismissButton = { SecondaryButton(onClick = close, enabled = !busy) { Text("Cancel") } })
 }
 @Composable private fun ConfirmDialog(title: String, detail: String, expected: String, close: () -> Unit, extra:@Composable ()->Unit = {}, submit: () -> Unit) {
-    EditorDialog(onDismissRequest=close,title={Text(title)},text={Column { Text(detail);extra() }},confirmButton={Button(shape=ControlShape,onClick=submit,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(when(expected){"DELETE"->"Delete";"REVOKE"->"Revoke and remove";"REENROLL"->"Set up again";else->"Discard"})}},dismissButton={SecondaryButton(onClick=close){Text("Keep it")}})
+    EditorDialog(onDismissRequest=close,title={Text(title)},text={Column { Text(detail);extra() }},confirmButton={PrimaryButton(shape=ControlShape,onClick=submit,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(when(expected){"DELETE"->"Delete";"REVOKE"->"Revoke and remove";"REENROLL"->"Set up again";else->"Discard"})}},dismissButton={SecondaryButton(onClick=close){Text("Keep it")}})
 }
 
 @Composable internal fun ConnectionControls(model:Workspace,state:WorkspaceState){

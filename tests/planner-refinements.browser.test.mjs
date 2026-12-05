@@ -240,8 +240,15 @@ test("household aliases stay intact and rolling-list reuse preserves changed ite
         nodes.map((n) => getComputedStyle(n).borderTopLeftRadius),
       );
     assert(radii.length > 5);
+    // One shared corner radius: the design-system control token.
+    const controlRadius = await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--control-radius")
+        .trim(),
+    );
+    assert.equal(controlRadius, "10px");
     assert(
-      radii.every((r) => r === "8px"),
+      radii.every((r) => r === controlRadius),
       JSON.stringify(radii),
     );
     await shot(page, "68-reused-groceries");

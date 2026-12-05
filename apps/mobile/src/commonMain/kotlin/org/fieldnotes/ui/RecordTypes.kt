@@ -14,8 +14,8 @@ import org.fieldnotes.domain.*
     var expanded by remember { mutableStateOf(false) }
     val scroll=rememberScrollState()
     Box {
-        SecondaryButton(onClick={expanded=true},enabled=enabled){Text("$label: "+(choices.firstOrNull { it.first==value }?.second ?: value)+" ▾")}
-        DropdownMenu(expanded,{expanded=false},scrollState=scroll,modifier=Modifier.visibleScrollbar(scroll)) { for((key,title) in choices)DropdownMenuItem(text={Text(title)},onClick={expanded=false;changed(key)}) }
+        PickerButton(label,choices.firstOrNull { it.first==value }?.second ?: value,expanded,{expanded=true},enabled=enabled)
+        FieldMenu(expanded,{expanded=false},scrollState=scroll,modifier=Modifier.visibleScrollbar(scroll)) { for((key,title) in choices)FieldMenuItem(title,{expanded=false;changed(key)},selected=key==value) }
     }
 }
 @Composable internal fun CategoryPicker(value:String,enabled:Boolean=true,cache:Cache?=null,changed:(String)->Unit)=ViewChoice("Category",value,if(cache!=null)categoryChoices(cache,value)else categoryChoices(value),enabled,changed)

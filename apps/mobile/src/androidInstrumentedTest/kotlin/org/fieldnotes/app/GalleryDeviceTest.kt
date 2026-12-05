@@ -187,7 +187,7 @@ class GalleryDeviceTest {
                     // the price checkbox is distinct from the rolling switch.
                     compose.onNode(hasClickAction() and hasText("Groceries")).performClick()
                     compose.onNodeWithTag("checklist-items").performScrollToIndex(1)
-                    text("List options ▾").performScrollTo().performClick()
+                    text("List options").performScrollTo().performClick()
                     text("List settings").performScrollTo().performClick()
                     text("Online shopping").performScrollTo().performClick()
                     field("List name").performScrollTo().performTextReplacement("Home purchases")

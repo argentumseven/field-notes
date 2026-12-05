@@ -28,7 +28,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
     var addMenu by remember { mutableStateOf(false) }
     var soundFor by remember { mutableStateOf<String?>(null) }
     OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        if(!settings.flat)SecondaryButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()) { Text("Reminders · ${value.alerts.size}"+(if(value.repeat!=null||value.interval!=null)" + recurring" else "")+if(expanded)" ▴" else " ▾") }
+        if(!settings.flat)ExpandButton("Reminders · ${value.alerts.size}"+(if(value.repeat!=null||value.interval!=null)" + recurring" else ""),expanded,{expanded=!expanded},Modifier.fillMaxWidth())
         if(expanded) {
             if(settings.advanced)ReminderAudienceEditor(settings)
             else Text("Basic reminders remain compatible with this server. Update the paired server to choose people, longer sounds and alarm mode.",style=MaterialTheme.typography.bodySmall)
@@ -42,16 +42,17 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 SecondaryButton(onClick={soundFor=rule.id}){Text("Sound")}
                 SecondaryButton(onClick={emit(value.copy(alerts=value.alerts.filterNot { it.id==rule.id }))}){Text("Remove")}
             } } }
-            if(settings.anchored)Box { SecondaryButton(onClick={addMenu=true},enabled=value.alerts.size<8){Text("Add reminder")};DropdownMenu(addMenu,{addMenu=false}) {
-                for(minutes in listOf(0,5,10,15,30,60,120,1440,2880,4320,10080,20160,30240,40320))DropdownMenuItem(text={Text(reminderTimeLabel(ReminderAlert("preview",minutes)))},onClick={emit(value.copy(alerts=value.alerts+ReminderAlert(newId(),minutes,volume=100)));addMenu=false})
-                DropdownMenuItem(text={Text("Custom time…")},onClick={editingTime=ReminderAlert(newId(),volume=100);newTime=true;addMenu=false})
+            if(settings.anchored)Box { ExpandButton("Add reminder",addMenu,{addMenu=true},enabled=value.alerts.size<8);FieldMenu(addMenu,{addMenu=false}) {
+                for(minutes in listOf(0,5,10,15,30,60,120,1440,2880,4320,10080,20160,30240,40320))FieldMenuItem(reminderTimeLabel(ReminderAlert("preview",minutes)),{emit(value.copy(alerts=value.alerts+ReminderAlert(newId(),minutes,volume=100)));addMenu=false},FieldIcons.Bell)
+                FieldMenuDivider()
+                FieldMenuItem("Custom time…",{editingTime=ReminderAlert(newId(),volume=100);newTime=true;addMenu=false},FieldIcons.Pencil)
             } }
             if(settings.intervalTiming) {
                 Row(verticalAlignment=Alignment.CenterVertically){Switch(value.interval!=null,{enabled->emit(value.copy(interval=if(enabled)ReminderInterval(newId(),volume=100,anchor_at=Clock.System.now().epochSeconds,zone=TimeZone.currentSystemDefault().id)else null,repeat=if(enabled)null else value.repeat))},modifier=Modifier.semantics{contentDescription="Repeat every interval"});Text("Repeat every",Modifier.padding(start=8.dp))}
                 value.interval?.let {rule->
                     var amount by rememberSaveable(rule.id,rule.unit){mutableStateOf(rule.amount.toString())}
                     OutlinedTextField(amount,{amount=it.take(7);emit(value.copy(interval=rule.copy(amount=it.toIntOrNull() ?: 0)))},label={Text("Repeat interval")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((unit,label) in reminderTimeUnits)FilterChip(rule.unit==unit,{emit(value.copy(interval=rule.copy(unit=unit,amount=rule.amount.coerceIn(1,reminderTimeLimits.getValue(unit)))))},{Text(label)})}
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((unit,label) in reminderTimeUnits)ChoiceChip(rule.unit==unit,{emit(value.copy(interval=rule.copy(unit=unit,amount=rule.amount.coerceIn(1,reminderTimeLimits.getValue(unit)))))},{Text(label)})}
                     Text("First nudge one interval after saving. After a missed period, only one catch-up nudge is delivered. Months and years keep the original day where possible.",style=MaterialTheme.typography.bodySmall)
                     Text("${rule.importance.replaceFirstChar{it.uppercase()}} · ${rule.amount} ${rule.unit}",style=MaterialTheme.typography.labelMedium)
                     SecondaryButton(onClick={soundFor=rule.id}){Text("Repeating nudge sound & importance")}
@@ -62,11 +63,11 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 Text("These are reminders, not blocks of occupied calendar time.",style=MaterialTheme.typography.bodySmall)
                 DateField("First reminder day",rule.starts_on,clearable=false){emit(value.copy(repeat=rule.copy(starts_on=it)))}
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    FilterChip(rule.weekdays.isEmpty(),{emit(value.copy(repeat=rule.copy(weekdays=emptyList())))},{Text("Once")})
-                    FilterChip(rule.weekdays.isNotEmpty(),{emit(value.copy(repeat=rule.copy(weekdays=listOf(LocalDate.parse(rule.starts_on).dayOfWeek.isoDayNumber))))},{Text("Every week")})
+                    ChoiceChip(rule.weekdays.isEmpty(),{emit(value.copy(repeat=rule.copy(weekdays=emptyList())))},{Text("Once")})
+                    ChoiceChip(rule.weekdays.isNotEmpty(),{emit(value.copy(repeat=rule.copy(weekdays=listOf(LocalDate.parse(rule.starts_on).dayOfWeek.isoDayNumber))))},{Text("Every week")})
                 }
                 if(rule.weekdays.isNotEmpty()) {
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) { for(d in 1..7)FilterChip(d in rule.weekdays,{ val days=if(d in rule.weekdays)rule.weekdays-d else rule.weekdays+d;emit(value.copy(repeat=rule.copy(weekdays=days.ifEmpty { listOf(d) }.sorted()))) },{Text(DayOfWeek(d).name.take(3).lowercase().replaceFirstChar { it.uppercase() })}) }
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) { for(d in 1..7)ChoiceChip(d in rule.weekdays,{ val days=if(d in rule.weekdays)rule.weekdays-d else rule.weekdays+d;emit(value.copy(repeat=rule.copy(weekdays=days.ifEmpty { listOf(d) }.sorted()))) },{Text(DayOfWeek(d).name.take(3).lowercase().replaceFirstChar { it.uppercase() })}) }
                     SecondaryButton(onClick={emit(value.copy(repeat=rule.copy(weekdays=(1..7).toList())))}){Text("Every day")}
                     DateField("Last reminder day · optional",rule.ends_on){emit(value.copy(repeat=rule.copy(ends_on=it)))}
                 }
@@ -75,7 +76,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 var hours by rememberSaveable(rule.id){mutableStateOf(rule.every_minutes>=60&&rule.every_minutes%60==0)}
                 var interval by rememberSaveable(rule.id){mutableStateOf((if(hours)rule.every_minutes/60 else rule.every_minutes).toString())}
                 OutlinedTextField(interval,{interval=it.take(4);emit(value.copy(repeat=rule.copy(every_minutes=(it.toIntOrNull() ?: 0)*(if(hours)60 else 1))))},label={Text("Repeat every")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) { for(h in listOf(false,true))FilterChip(hours==h,{
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) { for(h in listOf(false,true))ChoiceChip(hours==h,{
                     hours=h;val next=if(h)(rule.every_minutes/60).coerceAtLeast(1) else rule.every_minutes.coerceAtLeast(1);interval=next.toString();emit(value.copy(repeat=rule.copy(every_minutes=next*(if(h)60 else 1))))
                 },{Text(if(h)"Hours" else "Minutes")}) }
                 Text("${rule.zone.replace('_',' ')} · windows can continue past midnight",style=MaterialTheme.typography.labelSmall)
@@ -101,13 +102,13 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
     val audience=settings.options.audience
     Text("Who should receive these reminders?",style=MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        FilterChip(audience.mode=="people"&&audience.people==listOf(settings.user),{settings.changed(settings.options.copy(audience=ReminderAudience("people",listOf(settings.user))))},{Text("Only me")})
-        FilterChip(audience.mode=="everyone",{settings.changed(settings.options.copy(audience=ReminderAudience()))},{Text("Everyone")})
-        if(settings.assigned)FilterChip(audience.mode=="assigned",{settings.changed(settings.options.copy(audience=ReminderAudience("assigned")))},{Text("Assigned person")})
+        ChoiceChip(audience.mode=="people"&&audience.people==listOf(settings.user),{settings.changed(settings.options.copy(audience=ReminderAudience("people",listOf(settings.user))))},{Text("Only me")})
+        ChoiceChip(audience.mode=="everyone",{settings.changed(settings.options.copy(audience=ReminderAudience()))},{Text("Everyone")})
+        if(settings.assigned)ChoiceChip(audience.mode=="assigned",{settings.changed(settings.options.copy(audience=ReminderAudience("assigned")))},{Text("Assigned person")})
     }
     Text("Or choose household people. This controls alerts; the calendar stays shared.",style=MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        for(person in settings.people)FilterChip(audience.mode=="people"&&person.id in audience.people,{
+        for(person in settings.people)ChoiceChip(audience.mode=="people"&&person.id in audience.people,{
             val selected=if(audience.mode=="people")audience.people else emptyList()
             val ids=if(person.id in selected)selected-person.id else selected+person.id
             settings.changed(settings.options.copy(audience=ReminderAudience("people",ids)))
@@ -119,24 +120,24 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
     var p by remember { mutableStateOf(initial) }
     EditorDialog(onDismissRequest=close,title={Text("Sound & importance")},text={ScrollableColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Importance")
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(level in listOf("quiet","normal","urgent"))FilterChip(p.importance==level,{p=p.copy(importance=level,alarm=if(level=="quiet")false else p.alarm,untilDismissed=if(level=="quiet")false else p.untilDismissed,unmute=if(level=="quiet")false else p.unmute,notificationUnmute=if(level=="quiet")false else p.notificationUnmute)},{Text(level.replaceFirstChar { it.uppercase() })})}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(level in listOf("quiet","normal","urgent"))ChoiceChip(p.importance==level,{p=p.copy(importance=level,alarm=if(level=="quiet")false else p.alarm,untilDismissed=if(level=="quiet")false else p.untilDismissed,unmute=if(level=="quiet")false else p.unmute,notificationUnmute=if(level=="quiet")false else p.notificationUnmute)},{Text(level.replaceFirstChar { it.uppercase() })})}
         if(p.importance!="quiet") {
             if(settings.advanced) {
                 Text("Delivery mode",style=MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    FilterChip(!p.alarm,{p=p.withDeliveryMode(false,settings.audioV3)},{Text("Notification")})
-                    FilterChip(p.alarm,{p=p.withDeliveryMode(true,settings.audioV3)},{Text("Alarm")})
+                    ChoiceChip(!p.alarm,{p=p.withDeliveryMode(false,settings.audioV3)},{Text("Notification")})
+                    ChoiceChip(p.alarm,{p=p.withDeliveryMode(true,settings.audioV3)},{Text("Alarm")})
                 }
             }
             Text(if(p.alarm)(if(p.untilDismissed)"Alarm · rings until you dismiss it"else if(p.duration==0)"Alarm · plays once and shows on screen with Stop" else "Alarm · rings for the chosen time or until you press Stop, and shows on screen") else "Notification sound · one short sound")
             val choices=(if(p.alarm)alarmTones else notificationTones.filterKeys{settings.advanced||it in setOf("chime","bell","pulse")}).filterKeys{settings.audioV3||it !in setOf("signal","crystal","radar","klaxon")}
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((tone,name) in choices)FilterChip(p.sound==tone,{p=p.copy(sound=tone)},{Text(name)})}
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((tone,name) in choices)ChoiceChip(p.sound==tone,{p=p.copy(sound=tone)},{Text(name)})}
             if(p.sound !in choices)Text("Saved sound: ${reminderTones[p.sound] ?: p.sound}. Kept until you choose a replacement.",style=MaterialTheme.typography.bodySmall)
             if(settings.advanced) {
                 if(p.alarm) {
                     Text("Ring for")
-                    if(settings.audioV3)FilterChip(p.untilDismissed,{p=p.copy(untilDismissed=true,duration=0)},{Text("Until dismissed")})
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(seconds in listOf(0,5,10,15,30,60))FilterChip(!p.untilDismissed&&p.duration==seconds,{p=p.copy(duration=seconds,untilDismissed=false)},{Text(if(seconds==0)"Play once" else "$seconds s")})}
+                    if(settings.audioV3)ChoiceChip(p.untilDismissed,{p=p.copy(untilDismissed=true,duration=0)},{Text("Until dismissed")})
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(seconds in listOf(0,5,10,15,30,60))ChoiceChip(!p.untilDismissed&&p.duration==seconds,{p=p.copy(duration=seconds,untilDismissed=false)},{Text(if(seconds==0)"Play once" else "$seconds s")})}
                     Row(verticalAlignment=Alignment.CenterVertically){Switch(p.unmute,{p=p.copy(unmute=it)},modifier=Modifier.semantics {contentDescription="Temporarily raise alarm volume"});Text("Temporarily raise alarm volume",Modifier.padding(start=8.dp))}
                     if(p.unmute) {
                         Text("Alarm volume · ${p.alarmVolume}%")
@@ -154,7 +155,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 Text("Restores the previous volume afterward. Later manual changes take priority. Silent, Vibrate and DND remain under Android control.",style=MaterialTheme.typography.bodySmall)
             }
             Text(if(p.alarm)"Sound level · relative to alarm volume" else "Sound level · relative to notification volume")
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(level in (if(settings.audioV3)listOf(25,50,75,100,125,150,200)else listOf(25,50,75,100)))FilterChip(p.volume*p.gain/100==level,{p=p.copy(volume=level.coerceAtMost(100),gain=if(level>100)level else 100)},{Text("$level%")})}
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for(level in (if(settings.audioV3)listOf(25,50,75,100,125,150,200)else listOf(25,50,75,100)))ChoiceChip(p.volume*p.gain/100==level,{p=p.copy(volume=level.coerceAtMost(100),gain=if(level>100)level else 100)},{Text("$level%")})}
             if(settings.audioV3)Text("100% is the standard level. 125–200% adds boost.",style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=Alignment.CenterVertically){Switch(p.vibrate,{p=p.copy(vibrate=it)},modifier=Modifier.semantics {contentDescription="Vibration"});Text("Vibration",Modifier.padding(start=8.dp))}
             SecondaryButton(onClick={preview(p)}){Text("Preview sound")}
@@ -164,7 +165,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
             }
         }
         Text("Alarm mode uses Android’s alarm audio stream. Preview uses the current volume. DND exceptions remain in Android Settings; profile forwarding uses the receiving profile’s channel.",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={Button(shape=ControlShape,onClick={save(p)}){Text("Done")}},dismissButton={SecondaryButton(onClick=close){Text("Cancel")}})
+    }},confirmButton={PrimaryButton(shape=ControlShape,onClick={save(p)}){Text("Done")}},dismissButton={SecondaryButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable internal fun TaskReminderDialog(model:Workspace,state:WorkspaceState,record:Record,device:DeviceActions,close:()->Unit) {
@@ -178,7 +179,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
         Text(record.data.text("title"));if(record.kind=="note")Text("Adding repeating nudges keeps this note in Later & reminders.",style=MaterialTheme.typography.bodySmall)
         ReminderEditor(rules,day,model::newId,device.use24Hour,device.previewSound,reminderEditorSettings(model,state,options,true,device){optionsJson=reminderOptionsData(it).toString()}.copy(anchored=hasReminderAnchor(record),flat=true)){json=reminderData(it).toString()}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-    }},confirmButton={Button(shape=ControlShape,enabled=!busy,onClick={busy=true;scope.launch{try{
+    }},confirmButton={PrimaryButton(shape=ControlShape,enabled=!busy,onClick={busy=true;scope.launch{try{
         val savedRules=rules
         require(hasReminderAnchor(record)||savedRules.alerts.isEmpty()||savedRules.interval!=null||savedRules.repeat!=null){"This item has no date. Choose Repeat every, a time window, or remove the paused date reminders."}
         validateReminders(savedRules);val extra=prunedReminderOptions(options,rules)

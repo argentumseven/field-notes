@@ -84,25 +84,29 @@ internal suspend fun addMealGroceries(model:Workspace,state:WorkspaceState,items
                 SecondaryButton(onClick={open=!open}){Text(if(open)"Hide" else "Show")}
             }
             if(open) {
-                if(writable&&summary.needed.size>1)Button(onClick={model.launch{addMealGroceries(model,state,summary.needed,list)}},shape=ControlShape){Text("Add all ${summary.needed.size}")}
+                if(writable&&summary.needed.size>1)PrimaryButton(onClick={model.launch{addMealGroceries(model,state,summary.needed,list)}},shape=ControlShape){Text("Add all ${summary.needed.size}")}
                 for(item in if(expanded)shown else shown.take(4)) {
                     Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surface) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.name+if(item.quantities.isNotEmpty())" · "+item.quantities.joinToString(" + ") else "",style=MaterialTheme.typography.bodyLarge)
-                                Text(MealShopping.reason(item,day),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name+if(item.quantities.isNotEmpty())" · "+item.quantities.joinToString(" + ") else "",style=MaterialTheme.typography.bodyLarge)
+                                    Text(MealShopping.reason(item,day),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if(item.status=="have")StatusChip("have")
                             }
-                            if(item.status=="needed") {
-                                if(writable)SecondaryButton(onClick={model.launch{addMealGroceries(model,state,listOf(item),list)}}){Text("Add")}
-                                TextButton(onClick={model.launch{model.preferences{p->p.copy(mealHave=MealShopping.withHave(p.mealHave,item.key,true,now()))}}}){Text("Have it")}
-                            } else {
-                                StatusChip("have")
-                                TextButton(onClick={model.launch{model.preferences{p->p.copy(mealHave=MealShopping.withHave(p.mealHave,item.key,false,now()))}}}){Text("Undo")}
+                            // Paired actions share one size so neither reads as lesser.
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End)) {
+                                val pair=Modifier.widthIn(min=RowActionWidth)
+                                if(item.status=="needed") {
+                                    SecondaryButton(onClick={model.launch{model.preferences{p->p.copy(mealHave=MealShopping.withHave(p.mealHave,item.key,true,now()))}}},modifier=pair){Text("Have it")}
+                                    if(writable)PrimaryButton(onClick={model.launch{addMealGroceries(model,state,listOf(item),list)}},modifier=pair,colors=ButtonDefaults.filledTonalButtonColors()){Text(if(item.reopen?.data?.text("project_id")==list.id)"Uncheck" else "Add")}
+                                } else SecondaryButton(onClick={model.launch{model.preferences{p->p.copy(mealHave=MealShopping.withHave(p.mealHave,item.key,false,now()))}}},modifier=pair){Text("Undo")}
                             }
                         }
                     }
                 }
-                if(!expanded&&shown.size>4)TextButton(onClick={expanded=true}){Text("Show ${shown.size-4} more")}
+                if(!expanded&&shown.size>4)QuietButton(onClick={expanded=true}){Text("Show ${shown.size-4} more")}
             }
         }
     }
@@ -121,7 +125,7 @@ internal suspend fun addMealGroceries(model:Workspace,state:WorkspaceState,items
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Ingredients",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
-                if(recipe!=null)TextButton(onClick={openRecipe(recipe.id)}){Text("Open recipe")}
+                if(recipe!=null)QuietButton(onClick={openRecipe(recipe.id)}){Text("Open recipe")}
             }
             if(recipe!=null)Text("From recipe · ${recipe.data.text("title")}",style=MaterialTheme.typography.bodySmall)
             else if(record.data.text("recipe_id").isNotEmpty())Text("The linked recipe is no longer available. This meal keeps its own ingredient list.",style=MaterialTheme.typography.bodySmall)
@@ -138,7 +142,7 @@ internal suspend fun addMealGroceries(model:Workspace,state:WorkspaceState,items
                 if(target==null)Text("Create a list with the Groceries type to collect missing ingredients.",style=MaterialTheme.typography.bodySmall)
                 else {
                     val day=if(record.data["all_day"]?.toString()=="true")LocalDate.parse(record.data.text("start_date"))else Instant.fromEpochSeconds(occurrence).toLocalDateTime(zone).date
-                    Button(onClick={model.launch{addMealGroceries(model,state,MealShopping.suggestions(missing,MealShopping.MealRef(record.id,record.data.text("title"),day,occurrence)),target)}},shape=ControlShape){Text("Add ${missing.size} missing to ${target.data.text("title")}")}
+                    PrimaryButton(onClick={model.launch{addMealGroceries(model,state,MealShopping.suggestions(missing,MealShopping.MealRef(record.id,record.data.text("title"),day,occurrence)),target)}},shape=ControlShape){Text("Add ${missing.size} missing to ${target.data.text("title")}")}
                 }
             }
         }
@@ -152,5 +156,6 @@ internal fun mealSlot(data:kotlinx.serialization.json.JsonObject,zone:TimeZone):
     val minute=t.hour*60+t.minute
     return when{minute<630->"breakfast";minute<900->"lunch";minute<1320->"dinner";else->"other"}
 }
+private val RowActionWidth=104.dp
 internal val MEAL_SLOTS=listOf(Triple("breakfast","Breakfast","08:00"),Triple("lunch","Lunch","12:30"),Triple("dinner","Dinner","18:30"))
 

@@ -70,7 +70,7 @@ import org.fieldnotes.domain.*
                 if(cache.supportsRecovery()){RecoveryPendingCard(model,state);SecondaryButton(onClick={recoveryTarget="";recoveryTitle="Content checkpoints"}){Text("Content checkpoints")}}
                 OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth().testTag("history-search").onFocusChanged {if(it.isFocused)expanded=false},label={Text("Search titles, people and change details")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus()}))
                 FlowRow(Modifier.padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    SecondaryButton(onClick={focus.clearFocus();expanded=!expanded}){Text(if(expanded)"Filters ▴" else "Filters ▾")}
+                    ExpandButton("Filters",expanded,{focus.clearFocus();expanded=!expanded})
                     ViewChoice("Action",action,listOf("" to "All changes","added" to "Added","changed" to "Changed","removed" to "Removed")){action=it}
                     if(filter.active)SecondaryButton(onClick={query="";actor="";kind="";action="";from="";to=""}){Text("Clear filters")}
                 }
@@ -89,7 +89,7 @@ import org.fieldnotes.domain.*
                     SecondaryButton(onClick={reload++},enabled=!loading){Text("Try history again")}
                 }} }
                 if(offlineCopy&&entries.isNotEmpty())Text("Cached history · ${itemEntries.size} items available on this phone. Reconnect for the complete trail.",Modifier.padding(vertical=6.dp),style=MaterialTheme.typography.labelMedium)
-                if(olderLoaded)Button(shape=ControlShape,onClick={reload++}){Text(if(page?.let {snapshot.sequence>it.anchor}==true)"New changes · Show latest" else "Back to latest changes")}
+                if(olderLoaded)PrimaryButton(shape=ControlShape,onClick={reload++}){Text(if(page?.let {snapshot.sequence>it.anchor}==true)"New changes · Show latest" else "Back to latest changes")}
         } }
         if(entries.isEmpty()&&!loading)item {
             Text(when{problem!=null->"No matching cached history. Your notes and queued changes are kept.";page?.has_more==true->"No match in this part of the trail. Search older changes below.";filter.active->"No changes match these filters.";else->"No changes yet. Added, changed and removed items will appear here."},Modifier.padding(vertical=20.dp))
@@ -119,7 +119,7 @@ import org.fieldnotes.domain.*
             if(entry.details!="recorded")Text("Earlier change · field details were not retained. The item name is its last known title.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             else if(entry.changes.isEmpty())Text("Saved without changing content fields.",style=MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(entry.changes.isNotEmpty())SecondaryButton(onClick={expanded=!expanded}){Text(if(expanded)"Hide activity details ▴" else "Latest activity details ▾")}
+                if(entry.changes.isNotEmpty())ExpandButton(if(expanded)"Hide activity details" else "Latest activity details",expanded,{expanded=!expanded})
                 if(versions!=null)SecondaryButton(onClick=versions){Text("Item versions")}
                 if(open!=null)SecondaryButton(onClick=open){Text("Open item")}
             }

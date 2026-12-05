@@ -615,6 +615,13 @@ function mealGroceryPanel(root, list) {
     row.append(text);
     const actions = el("div", "meal-suggestion-actions");
     if (item.status === "needed") {
+      // Same size for both; the main action comes last, as on the phone.
+      const have = button("Have it", () => {
+        FieldMeals.setHave(item.key, true);
+        render();
+      }, "quiet");
+      have.setAttribute("aria-label", "I have " + item.name);
+      actions.append(have);
       if (mayWrite()) {
         const add = button(
           item.reopen?.data.project_id === list.id ? "Uncheck" : "Add",
@@ -623,12 +630,6 @@ function mealGroceryPanel(root, list) {
         add.setAttribute("aria-label", "Add " + item.name + " to " + list.data.title);
         actions.append(add);
       }
-      const have = button("Have it", () => {
-        FieldMeals.setHave(item.key, true);
-        render();
-      }, "quiet");
-      have.setAttribute("aria-label", "I have " + item.name);
-      actions.append(have);
     } else {
       actions.append(el("span", "meal-chip have", "Have it"));
       const undo = button("Undo", () => {

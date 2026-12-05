@@ -55,7 +55,7 @@ internal data class ProjectView(val query:String="",val group:String="",val show
             }
             TaskFilterControls(state.cache,filters,includeStatus=false){category=it.category;person=it.person;priority=it.priority;sort=it.sort}
             if(writable&&!archived)FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Button(shape=ControlShape,onClick={newTask(group.takeIf{it.isNotBlank()&&it!="__direct"} ?: project.id)}){Text("New task")}
+                PrimaryButton(shape=ControlShape,onClick={newTask(group.takeIf{it.isNotBlank()&&it!="__direct"} ?: project.id)}){Text("New task")}
                 SecondaryButton(onClick={addExisting=true}){Text("Add existing task")}
                 SecondaryButton(onClick={newList(true)}){Text("New task list")};SecondaryButton(onClick={newList(false)}){Text("New reference list")}
             }

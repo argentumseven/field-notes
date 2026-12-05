@@ -46,6 +46,8 @@ import kotlinx.datetime.*
 import org.fieldnotes.ui.FieldNotesApp
 import org.fieldnotes.ui.FieldNotesTheme
 import org.fieldnotes.ui.ControlShape
+import org.fieldnotes.ui.PrimaryButton
+import org.fieldnotes.ui.QuietButton
 import org.fieldnotes.ui.DeviceActions
 
 class MainActivity : ComponentActivity() {
@@ -210,7 +212,7 @@ class MainActivity : ComponentActivity() {
             }
             if (workspace.ready&&workspace.cache.preferences.appLock&&(!unlocked||lastUnlock==0L)) FieldNotesTheme { Surface(Modifier.fillMaxSize()) { Column(Modifier.padding(30.dp), verticalArrangement = Arrangement.Center) {
                 Text("Your workspace is locked", style = MaterialTheme.typography.headlineSmall)
-                Button(shape=ControlShape,onClick = { unlock() }, modifier = Modifier.padding(top = 20.dp)) { Text("Unlock with device credential") }
+                PrimaryButton(shape=ControlShape,onClick = { unlock() }, modifier = Modifier.padding(top = 20.dp)) { Text("Unlock with device credential") }
             } } }
             else {
                 val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -333,8 +335,8 @@ class MainActivity : ComponentActivity() {
     Column(Modifier.fillMaxWidth()) {
         result.first?.let { Image(it, row.record.data.text("name"), Modifier.fillMaxWidth().heightIn(max = 240.dp)) }
         Text(row.record.data.text("name") + if (row.pending) " · upload pending" else "", style = MaterialTheme.typography.bodySmall)
-        if (result.second != null) { Text(result.second!!); TextButton(onClick = { version++ }) { Text("Retry image") } }
+        if (result.second != null) { Text(result.second!!); QuietButton(onClick = { version++ }) { Text("Retry image") } }
         val owner = state.cache.snapshot?.actor
-        if (!row.pending && owner != null && (owner.role in setOf("owner", "admin") || row.record.data.text("author_id") == owner.user_id)) TextButton(onClick = { app.model.enqueueAsync("image.delete", row.record.id, obj(), row.record.revision) }) { Text("Remove image") }
+        if (!row.pending && owner != null && (owner.role in setOf("owner", "admin") || row.record.data.text("author_id") == owner.user_id)) QuietButton(onClick = { app.model.enqueueAsync("image.delete", row.record.id, obj(), row.record.revision) }) { Text("Remove image") }
     }
 }
