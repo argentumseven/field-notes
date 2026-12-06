@@ -1,9 +1,22 @@
 # Implementation and validation record
 
-## Web workflow and layout pass, retired-signer message — unreleased, 2026-12-06
+## 0.12.1 web workflow and layout pass, retired-signer message — prepared 2026-12-06, not released
 
-Web, server and documentation changes on top of 0.12.0. No version bump and no
-Android source change. Not deployed or published.
+Web, server and documentation changes on top of 0.12.0. The source is bumped to
+0.12.1 / Android code 32, because the upgrader refuses same-version
+replacements and every server bundle must carry the APK of exactly its version.
+The Android source changes only its version. Upgrades from an installed 0.12.1
+are allowed.
+
+Not released:
+- No signed 0.12.1 APK, GitHub release or Linux bundle exists yet.
+- The release key stays on the operator's machine, and the APK must be signed
+  with the pinned certificate `7ec150…7c29`.
+- This container has no Docker daemon to build the offline images.
+- After the bump, `check-versions.py` passed, `cargo test` passed 30 of 30 and
+  the Node download/API tests passed 18 of 18.
+- Python passed 129 of 141. The other 12 refuse to run as root here and fail
+  the same way without the bump.
 
 What changed:
 - **Meals add to a chosen Groceries-type list.**
