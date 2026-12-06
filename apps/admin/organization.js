@@ -456,7 +456,13 @@ function renderNotes(root) {
         el(
           "p",
           "empty",
-          "Keep references, ideas and household information here. Notes stand on their own.",
+          state.query
+            ? "No notes match this search."
+            : state.page === "recipes"
+              ? "No recipes yet. Add one with its ingredients and steps, then plan it as a meal."
+              : state.page === "later"
+                ? "Nothing saved for later. Keep an idea without a date, or add a reminder for when it matters."
+                : "Keep references, ideas and household information here. Notes stand on their own.",
         ),
       );
     for (const n of notes) {
@@ -469,19 +475,23 @@ function renderNotes(root) {
         "note-row",
       );
       row.dataset.taskId = n.id;
+      // The page already says Note or Recipe; keep only what tells cards apart.
+      const badges = typeBadges(n, { kind: false });
+      if (n.data.pinned)
+        badges.prepend(el("span", "type-badge pinned-badge", "Pinned"));
       row.append(
-        typeBadges(n),
+        badges,
         el("strong", "", n.data.title),
         el(
           "span",
           "note-preview",
-          (n.data.ingredients || n.data.body || "").slice(0, 180),
-        ),
-        el(
-          "span",
-          "item-sub",
-          (n.data.pinned ? "Pinned · " : "") +
-            new Date(n.data.updated_at * 1000).toLocaleDateString(),
+          // One flowing preview: line breaks become separators so blank
+          // lines do not eat the clamped space.
+          (n.data.ingredients || n.data.body || "")
+            .trim()
+            .split(/\s*\n+\s*/)
+            .join(" · ")
+            .slice(0, 180),
         ),
       );
       const interval = FieldReminders.rulesFor(n)?.interval;
@@ -497,7 +507,14 @@ function renderNotes(root) {
                 : "Someday · no reminder",
           ),
         );
-      row.append(historyNode(n));
+      // Only the latest change on the card; the note keeps its full history.
+      row.append(
+        el(
+          "p",
+          "record-history",
+          recordHistory(n).split("\n").filter(Boolean).at(-1) || "",
+        ),
+      );
       list.append(row);
     }
   }

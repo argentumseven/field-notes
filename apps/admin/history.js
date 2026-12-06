@@ -320,12 +320,14 @@ const FieldHistory = (() => {
         at,
       );
       card.append(who);
+      // Actions sit beside the title instead of adding a row to every card.
+      const entryActions = el("div", "history-entry-actions");
       const current = byId(entry.target),
         target = ["comment", "image"].includes(current?.kind)
           ? byId(current.data.task_id)
           : current;
       if (target)
-        card.append(
+        entryActions.append(
           button(
             "Open item",
             () => {
@@ -340,11 +342,12 @@ const FieldHistory = (() => {
           ),
         );
       if (entry.kind !== "workspace")
-        card.append(
+        entryActions.append(
           button("Item versions", () =>
             FieldRecovery.versions(entry.target, entry.title),
           ),
         );
+      if (entryActions.childElementCount) card.append(entryActions);
       if (entry.details !== "recorded")
         card.append(
           el(

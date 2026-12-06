@@ -182,9 +182,11 @@ function recordTypeLabel(record) {
         ? "Note"
         : "Project";
 }
-function typeBadges(record) {
+// kind: false leaves out the record type where the page already says it
+// (every card on Notes is a note), keeping the category badges.
+function typeBadges(record, { kind = true } = {}) {
   const group = el("span", "type-badges");
-  group.append(el("span", "type-badge", recordTypeLabel(record)));
+  if (kind) group.append(el("span", "type-badge", recordTypeLabel(record)));
   const parent = record.kind === "task" ? byId(record.data.project_id) : null;
   const scoped =
     record.kind === "task" &&

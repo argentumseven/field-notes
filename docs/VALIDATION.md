@@ -1,5 +1,87 @@
 # Implementation and validation record
 
+## Web workflow and layout pass, retired-signer message — unreleased, 2026-12-06
+
+Web, server and documentation changes on top of 0.12.0. No version bump and no
+Android source change. Not deployed or published.
+
+What changed:
+- **Meals add to a chosen Groceries-type list.**
+  - The target is found by list type, never by the title "Groceries".
+  - With several grocery lists, **Add to** asks which one and nothing is added
+    until a choice is made. The choice is remembered per browser.
+  - A deleted or retyped list is reported, and the user is asked again.
+  - **New grocery list…** creates and selects one.
+  - See [MEALS.md](MEALS.md#choosing-where-missing-items-go-web).
+- **Meals week.**
+  - A day × meal grid starting on the selected day, with a Snacks & prep
+    column. Empty cells plan that slot.
+  - **Plan food** and **Plan prep** are equal-width primary buttons.
+  - Month view uses compact day cards.
+- **List types.**
+  - Each type has its own summary, default grouping (aisle, store, assignee or
+    due date) and checked-item label. Rows show only the type's fields.
+  - One-line quick add parses grocery amounts and a first aisle guess, and
+    turns shopping links into items.
+  - In the list form, **List type** comes first and alone decides whether items
+    are work tasks. See [LISTS.md](LISTS.md#how-each-type-behaves-on-the-web).
+- **Assignments.** Tasks move between people by mouse drag or Alt+←/→. Claimed
+  work is locked, and the server still decides every reassignment.
+- **Layout audit of every web page** at 1440, 768 and 390 px, in light and dark.
+  - **Sidebar:** the footer is shorter, with the name, role and Sign out on one
+    row. It still scrolls with the navigation, as `tests/sidebar.browser.test.mjs`
+    requires. Sign out returns on phones, where an older rule hid it.
+  - **Page headers and toolbars:** a back link inside a list or project; search
+    and the create button on one row on every page; no stray rule above the
+    task filters.
+  - **Cards:** library cards show one summary line and a progress bar, with
+    Open at the foot. "1 open tasks" and "1 tasks" plurals are fixed.
+  - **Badges:** a kind badge is not repeated on pages that already show only that
+    kind.
+  - **Status and scores:** Done shows a check. The Focus score is labelled.
+  - **Item rows and history:** list rows wrap their authorship line instead of
+    cutting the time. Timestamps omit the current year.
+  - **Fixes:**
+    - The task view menu shows Inbox. Before, it was blank on Inbox.
+    - Management keeps password, role and disable buttons in aligned columns
+      and names activity in words ("Added a person").
+    - Export & import labels sit on their fields.
+    - History has actions beside each title and full page width.
+    - Later & reminders has its own subtitle and empty text.
+- **Phones on the retired 0.11 public key.**
+  - `/update/check` now reports `reason: signer_unavailable` with
+    `signer_status: "retired"`.
+  - Its message explains that the key no longer exists and gives the safe
+    reinstall steps. It no longer tells the phone to wait for an update that
+    cannot come.
+  - Unknown signers get `signer_status: "unknown"`. See
+    [UPDATES.md](UPDATES.md).
+
+Verification (automated, this container):
+- `cargo test`: 30 passed, including
+  `retired_public_signer_is_told_to_reinstall_not_to_wait`.
+- `npm test`: 145 passed, including the grocery-target and aisle-guess cases in
+  `tests/meal-shopping.test.mjs` and the retired/unknown signer cases in
+  `tests/downloads.test.mjs`.
+- Browser suite (headless Chromium only): 46 of 46 passed on the final build. The new
+  `tests/web-workflows.browser.test.mjs` covers the following:
+  - three grocery lists plus a general list titled "Groceries";
+  - the choose-first prompt, adding to the chosen list, and the choice
+    surviving a reload;
+  - the lost-target notice after retyping;
+  - grocery quick add with no duplicate;
+  - mouse drag and Alt+← between people;
+  - a claimed task that cannot be dragged.
+- Layout was reviewed from screenshots at 1440, 768 and 390 px in light and
+  dark. This is a visual check, not an automated assertion.
+
+Not done:
+- No Firefox or Safari run.
+- No live-server upgrade.
+- No physical phone or GrapheneOS check.
+- Android meal screens still add to the first Groceries-type list in
+  alphabetical order and do not offer a list choice.
+
 ## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — released 2026-12-05
 
 **Published:** [v0.12.0](https://github.com/argentumseven/field-notes/releases/tag/v0.12.0), Android code 31, release-signed ARM64 APK.

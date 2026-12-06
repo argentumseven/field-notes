@@ -1,4 +1,35 @@
 // LAN management views. Authorization and mutations remain server enforced.
+// Plain words for the administrative activity log; the raw action stays in
+// the row's tooltip and unknown actions show as recorded.
+const AUDIT_LABELS = {
+  "user.create": "Added a person",
+  "user.role": "Changed a role",
+  "user.disable": "Disabled a person",
+  "user.password": "Reset a password",
+  "user.password.reset": "Reset a password",
+  "user.password.change": "Changed their password",
+  "device.invite": "Created a phone invitation",
+  "device.approve": "Approved a phone",
+  "device.activate": "Paired a phone",
+  "device.revoke": "Revoked a phone",
+  "device.revoke-self": "A phone signed itself out",
+  "device.purge": "Removed a phone",
+  "session.revoke": "Signed out a session",
+  "category.create": "Added a category",
+  "category.rename": "Renamed a category",
+  "category.archive": "Archived a category",
+  "category.reopen": "Reopened a category",
+  "category.delete": "Deleted a category",
+  "category.merge": "Merged categories",
+  "category.import": "Imported categories",
+  "checkpoint.create": "Saved a content checkpoint",
+  "checkpoint.restore": "Restored a content checkpoint",
+  "checkpoint.before_restore": "Saved a checkpoint before restoring",
+  "checkpoint.delete": "Deleted a content checkpoint",
+  "recovery.policy": "Changed history retention",
+  "recovery.purge": "Purged retained history",
+  "workspace.clear": "Cleared the workspace",
+};
 function newPasswordFields() {
   return [
     {
@@ -295,7 +326,7 @@ async function renderAdmin() {
     }
   }
   await checkClock();
-  const people = el("section", "panel"),
+  const people = el("section", "panel people-panel"),
     ph = el("div", "admin-title");
   ph.append(
     el("h2", "", "People"),
@@ -356,24 +387,27 @@ async function renderAdmin() {
   );
   people.append(ph);
   for (const u of data.users) {
-    const row = el("div", "item-row"),
-      t = el("div");
+    // Password, role and disable keep their own columns on every row, so the
+    // same action lines up even when a row has fewer of them.
+    const row = el("div", "item-row person-admin"),
+      t = el("div"),
+      slots = [el("span"), el("span"), el("span")];
     t.append(
       el("strong", "", u.name),
-      el("div", "item-sub", u.role + (u.active ? "" : " · disabled")),
+      el("div", "item-sub", roleLabel(u.role) + (u.active ? "" : " · disabled")),
     );
-    row.append(t);
+    row.append(t, ...slots);
     if (u.active) {
       if (u.id === state.actor.user_id)
-        row.append(button("Change password", changeOwnPassword));
+        slots[0].replaceWith(button("Change password", changeOwnPassword));
       else if (
         state.actor.role === "owner" ||
         !["owner", "admin"].includes(u.role)
       )
-        row.append(button("Reset password", () => resetUserPassword(u)));
+        slots[0].replaceWith(button("Reset password", () => resetUserPassword(u)));
     }
     if (state.actor.role === "owner" && u.active) {
-      row.append(
+      slots[1].replaceWith(
         button("Change role", async () => {
           await reauthenticate();
           await formDialog(
@@ -399,7 +433,7 @@ async function renderAdmin() {
         }),
       );
       if (u.id !== state.actor.user_id)
-        row.append(
+        slots[2].replaceWith(
           button(
             "Disable",
             async () => {
@@ -778,18 +812,32 @@ async function renderAdmin() {
   audit.append(el("h2", "", "Administrative activity"));
   if (!data.audit.length)
     audit.append(el("p", "muted", "No administrative changes yet."));
+  const person = (id) => data.users.find((u) => u.id === id)?.name;
   for (const item of data.audit) {
-    const row = el("div", "item-row");
+    const row = el("div", "item-row audit-row"),
+      subject = person(item.target);
     row.append(
-      el("span", "", item.action),
+      el(
+        "span",
+        "",
+        (AUDIT_LABELS[item.action] || item.action) +
+          (subject && subject !== userName(item.actor) ? " · " + subject : ""),
+      ),
       el(
         "span",
         "item-sub",
         userName(item.actor) +
           " · " +
-          new Date(item.at * 1000).toLocaleString(),
+          new Date(item.at * 1000).toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          }),
       ),
     );
+    row.title = item.action;
     audit.append(row);
   }
   root.append(audit);

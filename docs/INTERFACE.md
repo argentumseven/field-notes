@@ -13,7 +13,11 @@ Shared Notes are first-class reference documents with pinning/search, separate
 from task notes and comments. The New menu creates a task, list, project or note.
 The task editor and capture form offer a real person selector. Assignment is
 planning responsibility; the working claim is exclusive server-accepted activity.
-Handoffs require releasing active claims. Focus, widgets and due reminders
+Handoffs require releasing active claims. On the web, Assignments shows one
+column per person. Drag a task to another person's column, or focus it and
+press Alt+← or Alt+→, to hand it over. Work someone has claimed cannot be
+dragged until they release it, and the server still checks every reassignment.
+Focus, widgets and due reminders
 respect assignments. Old matrix buckets are retained only for protocol
 compatibility, without a confusing Collection selector in the interface.
 Tasks can move to Inbox or either kind of collection using Keep in. Nonempty

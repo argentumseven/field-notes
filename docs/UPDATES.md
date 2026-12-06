@@ -192,6 +192,13 @@ and fresh enrollment process using the new verified public APK. Do not remove
 an installation with unsynced work. Phones using the original local compatibility
 certificate continue to update in place without re-enrollment.
 
+Such a phone's update check says so itself. The server recognises the retired
+certificate (`RETIRED_SIGNERS` in `apps/server/src/downloads.rs`) and answers
+with `signer_status: "retired"` and these steps in the message, which 0.11
+clients display as given. Any other unmatched certificate gets
+`signer_status: "unknown"`, which asks for the original key instead of a
+reinstall.
+
 ## How `main` reaches the phone
 
 `main` contains source. An installable APK must be built and signed from it. The

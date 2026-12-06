@@ -77,10 +77,13 @@ dates remain unchanged.
 
 ## Week planner and groceries
 
-The Meals week shows Breakfast, Lunch and Dinner slots for each day; an empty
-slot offers **+ Breakfast** (and so on) to plan that meal in one tap. **Plan
-food** and **Plan prep** sit beside the Day/Week/Month switcher. Below the week,
-**Shopping · next 7 days** summarises what the planned meals need.
+On the web, the Meals week is a grid: one row per day, starting on the
+selected day, with Breakfast, Lunch, Dinner and Snacks & prep columns. An empty
+cell's **+ Add** (or **+ Prep**) plans that meal for that day in one step.
+**Plan food** and **Plan prep** are equal-width buttons beside the
+Day/Week/Month switcher. Above the grid, **Shopping · next 7 days** summarises
+what the planned meals need. On narrow screens each day becomes a card with
+its slots stacked.
 
 Groceries are suggested, never added on their own. Each phone and browser
 derives the suggestions from the synced meals and lists, and nothing changes
@@ -88,17 +91,38 @@ until you tap. A meal's ingredients each show one of four states:
 
 | State | Meaning |
 | --- | --- |
-| To buy | No unchecked or recently bought match on a Groceries list |
-| On list | An unchecked item with the same name is already on a Groceries list |
+| To buy | No unchecked or recently bought match on any Groceries-type list |
+| On list | An unchecked item with the same name is already on a Groceries-type list |
 | Bought | A matching item was checked off in the last four days |
 | Have it | You marked it on this phone or browser; the hint expires after a week |
 
+### Choosing where missing items go (web)
+
+Ingredients are added to a list whose **type** is Groceries; the list's name is
+never used to find it. A general list called "Groceries" is not a target, and
+renaming a grocery list changes nothing.
+
+- **One grocery list:** it is used, and its name is shown on the button, such as
+  **Add all 5 to Farmers market**.
+- **Several grocery lists:** the **Add to** menu asks which one. Nothing is added
+  until you choose. The choice is remembered in this browser only.
+- **No grocery list:** **Create a grocery list** makes one and selects it. The
+  **Add to** menu also offers **New grocery list…**.
+- **The chosen list is deleted or changes type:** the panel says so and asks
+  again. Items are never sent to a guessed list.
+
 Ways to add what's missing:
-- **Meal detail:** **Add N missing to Groceries** adds everything still to buy.
-- **Groceries-type list:** **For upcoming meals** lists the missing ingredients
-  for the next seven days, with **Add** per item and **Add all**.
+- **Shopping · next 7 days** on Meals: **Add** per ingredient, **Add all N**, and
+  **Open <list>**.
+- **Meal detail:** **Add N missing** next to the same **Add to** menu.
+- **On a Groceries-type list:** **For upcoming meals** lists the missing
+  ingredients for the next seven days and adds them to that list.
 - **Already bought earlier:** an older checked-off match is reopened rather
   than duplicated.
+
+Android's Meals screen still adds to the first Groceries-type list in
+alphabetical order and shows that list's name on the button. Choosing a list on
+Android is not implemented yet.
 
 **Have it** is a per-device hint stored only on that phone or browser. It never
 edits the meal or the list and is not synced. Matching ignores case,

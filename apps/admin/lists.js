@@ -19,6 +19,244 @@ const listTemplates = {
   shopping: "Online shopping",
   custom: "Custom list",
 };
+// What each list type is for, what its checked items are called and how its
+// items can be grouped. "tasks" is stored as a general list whose items are
+// work tasks.
+const listTypeInfo = {
+  general: {
+    blurb: "A simple checklist for anything you come back to.",
+    done: "Checked",
+    open: "unchecked",
+    groups: [
+      ["none", "No grouping"],
+      ["item_category", "Item category"],
+    ],
+    placeholder: "Add an item",
+  },
+  tasks: {
+    blurb:
+      "Work with owners, due dates and priority. Items also appear in Tasks and count toward project progress.",
+    done: "Done",
+    open: "open",
+    groups: [
+      ["assignee", "Assigned to"],
+      ["due", "Due date"],
+      ["none", "No grouping"],
+    ],
+    placeholder: "Add a task",
+  },
+  groceries: {
+    blurb:
+      "Food and household shopping with quantities, stores and aisles. Upcoming meals suggest what to add.",
+    done: "In the cart",
+    open: "to buy",
+    groups: [
+      ["aisle", "Aisle"],
+      ["store", "Store"],
+      ["none", "No grouping"],
+    ],
+    placeholder: "Add an item, e.g. 2 onions",
+  },
+  shopping: {
+    blurb: "Things to buy online, with links, prices and a running total.",
+    done: "Bought",
+    open: "to buy",
+    groups: [
+      ["store", "Store"],
+      ["none", "No grouping"],
+    ],
+    placeholder: "Add an item or paste a link",
+  },
+  custom: {
+    blurb: "Only the fields you choose, for collections, packing or anything else.",
+    done: "Checked",
+    open: "unchecked",
+    groups: [
+      ["none", "No grouping"],
+      ["item_category", "Item category"],
+    ],
+    placeholder: "Add an item",
+  },
+};
+const listType = (list) =>
+  list.data.items_are_tasks
+    ? "tasks"
+    : listTypeInfo[list.data.template]
+      ? list.data.template
+      : "general";
+function listSubtitle(list) {
+  const notes = (list.data.notes || "").split("\n")[0].trim();
+  return notes ? notes.slice(0, 200) : listTypeInfo[listType(list)].blurb;
+}
+function shortDate(day) {
+  return new Date(day + "T12:00").toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+  });
+}
+function dueGroup(day) {
+  if (!day) return "No due date";
+  const today = FieldPlanning.localDay();
+  if (day < today) return "Overdue";
+  if (day === today) return "Today";
+  return day <= FieldPlanning.shiftDay(today, 7) ? "Next 7 days" : "Later";
+}
+function formatPrice(price, currency = "USD") {
+  const amount = Number(price);
+  try {
+    return new Intl.NumberFormat([], {
+      style: "currency",
+      currency: currency || "USD",
+    }).format(amount);
+  } catch {
+    return (currency || "USD") + " " + price;
+  }
+}
+// The header of a list: its type and category, then what is left to do —
+// a running total for priced lists and progress for work lists.
+function listSummary(list, items, info) {
+  const box = el("section", "list-summary"),
+    badges = typeBadges(list),
+    open = items.filter((t) => t.data.status !== "done"),
+    done = items.length - open.length,
+    facts = el("div", "list-summary-facts");
+  facts.append(
+    el("span", "list-fact", open.length + " " + info.open),
+    el("span", "list-fact muted", done + " " + info.done.toLowerCase()),
+  );
+  if (fieldsOf(list).includes("price")) {
+    const totals = new Map();
+    for (const t of open)
+      if (t.data.price && Number.isFinite(Number(t.data.price)))
+        totals.set(
+          t.data.currency || "USD",
+          (totals.get(t.data.currency || "USD") || 0) +
+            Math.round(Number(t.data.price) * 100),
+        );
+    if (totals.size)
+      facts.append(
+        el(
+          "span",
+          "list-fact",
+          [...totals]
+            .map(([currency, cents]) => formatPrice(cents / 100, currency))
+            .join(" + ") + " to spend",
+        ),
+      );
+  }
+  box.append(badges, facts);
+  if (list.data.items_are_tasks && items.length) {
+    const meter = el("div", "list-progress"),
+      bar = el("span", "list-progress-bar");
+    bar.style.width = Math.round((done / items.length) * 100) + "%";
+    meter.append(bar);
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-label", "Done");
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", String(items.length));
+    meter.setAttribute("aria-valuenow", String(done));
+    box.append(meter);
+  }
+  return box;
+}
+// One line and Enter adds an item; "Add item" with nothing typed opens the
+// full item dialog with every field.
+function quickAddForm(list, info, view, finished = false) {
+  const form = el("form", "quick-add"),
+    field = el("input"),
+    add = el("button", "primary", "Add item");
+  field.type = "text";
+  // A refresh while the field is not focused redraws the page; keep the text.
+  field.value = view.quickDraft || "";
+  field.oninput = () => (view.quickDraft = field.value);
+  field.placeholder = info.placeholder;
+  field.maxLength = 2048;
+  field.autocomplete = "off";
+  field.setAttribute("aria-label", "Quick add to " + list.data.title);
+  field.dataset.liveRefresh = "quick-add:" + list.id;
+  add.type = "submit";
+  add.title = "Add what you typed, or open every field when the box is empty";
+  field.disabled = add.disabled = finished;
+  form.append(field, add);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const data = quickItem(list, field.value);
+    if (!data)
+      return editListItem(
+        list,
+        null,
+        view.store === "__none" ? "" : view.store,
+      ).catch((e) => {
+        if (!(e instanceof DialogCanceled)) notice(e.message);
+      });
+    if (view.store && view.store !== "__none" && fieldsOf(list).includes("store") && !data.store)
+      data.store = view.store;
+    // Saving redraws the page, so the draft is cleared first and only put
+    // back if the item could not be added.
+    const typed = field.value;
+    view.quickDraft = "";
+    try {
+      add.disabled = true;
+      await mutate("task.create", uuid(), data, null);
+      notice("Added " + data.title);
+    } catch (e) {
+      view.quickDraft = typed;
+      notice(e.message);
+    } finally {
+      add.disabled = false;
+    }
+    const next = document.querySelector(
+      '[data-live-refresh="quick-add:' + list.id + '"]',
+    );
+    if (next) {
+      next.value = view.quickDraft || "";
+      next.focus();
+    }
+  };
+  return form;
+}
+// Quick add: one line becomes an item. Grocery lines keep their amount as the
+// quantity and get a first aisle guess; a pasted link on a shopping list
+// becomes the item's link.
+function quickItem(list, text) {
+  const fields = fieldsOf(list),
+    type = listType(list),
+    line = text.trim().replace(/\s+/g, " "),
+    data = { project_id: list.id };
+  if (!line) return null;
+  // Same rule as the item dialog: a category only where the list's item
+  // context does not already classify its items.
+  if (!itemContext({ category: list.data.category }, list).scoped)
+    data.category = list.data.category || "general";
+  const link = /^https?:\/\/\S+$/i.test(line) ? safeShoppingLink(line) : null;
+  if (link && fields.includes("link_url")) {
+    const url = new URL(link),
+      slug = decodeURIComponent(url.pathname.split("/").filter(Boolean).pop() || "")
+        .replace(/[-_]+/g, " ")
+        .replace(/\.[a-z0-9]+$/i, "")
+        .trim();
+    return {
+      ...data,
+      title: (slug && !/^\d+$/.test(slug) ? slug : url.hostname).slice(0, 240),
+      link_url: link,
+      ...(fields.includes("store") ? { store: url.hostname.replace(/^www\./, "").slice(0, 120) } : {}),
+    };
+  }
+  if (type === "groceries" || (fields.includes("quantity") && type !== "tasks")) {
+    const parsed = FieldMeals.parse(line);
+    return {
+      ...data,
+      title: (parsed.quantity ? parsed.name : line).slice(0, 240),
+      ...(parsed.quantity && fields.includes("quantity")
+        ? { quantity: parsed.quantity.slice(0, 80) }
+        : {}),
+      ...(type === "groceries" && FieldMeals.aisleFor(parsed.name)
+        ? { item_category: FieldMeals.aisleFor(parsed.name) }
+        : {}),
+    };
+  }
+  return { ...data, title: line.slice(0, 240) };
+}
 const defaultListFields = (type) =>
   type === "tasks"
     ? [
@@ -42,13 +280,15 @@ const fieldsOf = (list) => [
     ...(list.data.fields || defaultListFields(list.data.template || "general")),
   ]),
 ];
-async function newCollection(kind = "list", defaults = {}) {
-  return collectionEditor(kind, null, defaults);
+// `created(id)` keeps the person on the current page after creating, for
+// example when Meals creates a grocery list to add ingredients to.
+async function newCollection(kind = "list", defaults = {}, created = null) {
+  return collectionEditor(kind, null, defaults, created);
 }
 async function editCollection(record) {
   return collectionEditor(record.kind, record);
 }
-async function collectionEditor(kind, record, defaults = {}) {
+async function collectionEditor(kind, record, defaults = {}, created = null) {
   const d = record?.data || defaults,
     isList = kind === "list",
     chosen =
@@ -61,6 +301,17 @@ async function collectionEditor(kind, record, defaults = {}) {
       value: d.title,
       max: 160,
     },
+    // The type decides the defaults below it, so it comes right after the name.
+    ...(isList
+      ? [
+          {
+            key: "template",
+            label: "List type",
+            options: Object.entries(listTemplates),
+            value: d.items_are_tasks ? "tasks" : d.template || "general",
+          },
+        ]
+      : []),
     {
       key: "notes",
       label: "Description",
@@ -118,12 +369,6 @@ async function collectionEditor(kind, record, defaults = {}) {
         ]),
     ...(isList
       ? [
-          {
-            key: "template",
-            label: "List type",
-            options: Object.entries(listTemplates),
-            value: d.items_are_tasks ? "tasks" : d.template || "general",
-          },
           ...Object.entries(listFieldLabels).map(([key, label]) => ({
             key: "field_" + key,
             label,
@@ -182,7 +427,7 @@ async function collectionEditor(kind, record, defaults = {}) {
   await formDialog(
     record ? "Edit " + kind : "New " + kind,
     isList
-      ? "Choose the fields you need. Field choices change what you see, not existing values or reminders."
+      ? "The type sets sensible starting fields. Changing fields later changes what you see, never existing values or reminders."
       : "An outcome with its own tasks and context.",
     fields,
     async (v) => {
@@ -234,13 +479,15 @@ async function collectionEditor(kind, record, defaults = {}) {
             }
           : { status: v.status, due: v.due || "", assignee: v.assignee || "" }),
       };
+      const id = record?.id || uuid();
       await mutate(
         kind + (record ? ".update" : ".create"),
-        record?.id || uuid(),
+        id,
         data,
         record?.revision ?? null,
       );
-      if (!record) {
+      if (!record && created) created(id);
+      else if (!record) {
         state.page =
           isList && data.project_id ? "tasks" : isList ? "lists" : "projects";
         state.project = isList ? data.project_id || null : null;
@@ -251,6 +498,11 @@ async function collectionEditor(kind, record, defaults = {}) {
     record ? "Save changes" : "Create " + kind,
     (nodes) => {
       if (isList) {
+        // "Task list" is the one control for work items; the stored flag
+        // follows it.
+        nodes.items_are_tasks.closest("label").hidden = true;
+        const typeHelp = el("p", "item-sub list-type-help");
+        nodes.template.after(typeHelp);
         if (record) {
           const affected = records("task").filter(
             (t) => t.data.project_id === record.id,
@@ -275,14 +527,14 @@ async function collectionEditor(kind, record, defaults = {}) {
             nodes.template.addEventListener("change", () =>
               setTimeout(show, 0),
             );
-            nodes.items_are_tasks.after(preview);
+            typeHelp.after(preview);
             show();
           }
         }
         const group = el("details", "field-options"),
           summary = el("summary");
         group.append(summary);
-        nodes.template.after(group);
+        nodes.perpetual.closest("label").before(group);
         const labels = Object.keys(listFieldLabels).map((key) => [
           key,
           nodes["field_" + key].closest("label"),
@@ -303,6 +555,9 @@ async function collectionEditor(kind, record, defaults = {}) {
           if (nodes.template.value === "shopping") group.before(price);
           else group.append(price);
           group.open = nodes.template.value === "custom";
+          typeHelp.textContent = (
+            listTypeInfo[nodes.template.value] || listTypeInfo.general
+          ).blurb;
           update();
         };
         for (const key of Object.keys(listFieldLabels))
@@ -369,16 +624,22 @@ function renderCollections(root) {
   const tools = el("div", "toolbar"),
     filters = el("div", "view-filters"),
     library = el("section", "collection-library");
+  // Search and the create action share the first row, as on every page.
+  const search = el("input");
+  search.type = "search";
+  search.placeholder =
+    kinds.length === 1 ? "Search " + kinds[0] + "s" : "Search lists and projects";
+  search.setAttribute("aria-label", "Search names and descriptions");
+  search.value = view.query;
+  search.oninput = () => {
+    view.query = search.value;
+    draw();
+  };
+  tools.append(search);
   if (mayWrite())
     for (const kind of kinds)
       tools.append(button("New " + kind, () => newCollection(kind), "primary"));
   root.append(tools);
-  const search = input("Search names and descriptions", view.query, "search");
-  filters.append(addField(el("div"), search).parentElement);
-  search.node.oninput = () => {
-    view.query = search.node.value;
-    draw();
-  };
   const choice = (label, key, options) => {
     const n = select(label, options, view[key]),
       box = el("label");
@@ -468,28 +729,38 @@ function renderCollections(root) {
         "collection-row",
       );
       row.setAttribute("aria-label", "Open " + c.kind + ": " + c.data.title);
+      const facts = el("span", "collection-facts");
       row.append(
-        typeBadges(c),
+        typeBadges(c, { kind: c.kind === "list" }),
         el("strong", "", c.data.title),
-        el(
-          "span",
-          "item-sub",
-          records("task").filter(
-            (t) => t.data.project_id === c.id && t.data.status !== "done",
-          ).length + (c.kind === "list" ? " unchecked items" : " open tasks"),
-        ),
-        el("span", "muted", c.data.notes || ""),
+        facts,
       );
+      if (c.data.notes) row.append(el("span", "collection-notes", c.data.notes));
       if (c.kind === "project") {
+        // One summary line and a bar instead of two overlapping counts.
         const stats = FieldProjects.graph().rollup(c, FieldPlanning.localDay());
-        row.append(
-          el(
-            "span",
-            "project-library-progress",
-            `${stats.done}/${stats.total} tasks · ${FieldProjects.stateLabel(c, stats)} · ${stats.overdue} overdue`,
-          ),
+        facts.append(
+          el("span", "state-pill", FieldProjects.stateLabel(c, stats)),
+          el("span", "", stats.done + " of " + plural(stats.total, "task") + " done"),
         );
-      } else if (c.data.project_id)
+        const progress = el("span", "collection-progress"),
+          bar = el("span", "list-progress"),
+          fill = el("span", "list-progress-bar");
+        bar.setAttribute("aria-hidden", "true");
+        fill.style.width =
+          (stats.total ? Math.round((stats.done / stats.total) * 100) : 0) + "%";
+        bar.append(fill);
+        progress.append(bar);
+        if (stats.overdue)
+          progress.append(el("span", "fact-overdue", stats.overdue + " overdue"));
+        row.append(progress);
+      } else {
+        const open = records("task").filter(
+          (t) => t.data.project_id === c.id && t.data.status !== "done",
+        ).length;
+        facts.append(el("span", "", open + " " + listTypeInfo[listType(c)].open));
+      }
+      if (c.kind === "list" && c.data.project_id)
         row.append(
           el(
             "span",
@@ -548,16 +819,14 @@ function safeShoppingLink(value) {
     return null;
   }
 }
-// Suggestions from meals planned in the next 7 days. Read-only until a tap:
-// Add creates one ordinary item here; Have it hides a suggestion on this
-// device for a week and changes nothing shared.
+// Suggestions from meals planned in the next 7 days, added to this list.
 function mealGroceryPanel(root, list) {
-  const s = mealShopping(),
-    shown = s.items.filter((i) => i.status === "needed" || i.status === "have");
+  const s = mealShopping();
   if (!s.items.length) return;
   const panel = el("details", "meal-grocery-panel"),
     summary = el("summary"),
-    needed = s.needed.length;
+    needed = s.needed.length,
+    { rows, more, shown } = mealSuggestionRows(s, list, "list:" + list.id);
   panel.open =
     shown.length > 0 && readSetting("field-notes-meal-panel") !== "closed";
   panel.ontoggle = () => {
@@ -568,92 +837,47 @@ function mealGroceryPanel(root, list) {
       );
     } catch {}
   };
-  summary.append(
+  const title = el("span", "meal-grocery-title");
+  title.append(
     el("strong", "", "For upcoming meals"),
     el(
       "span",
       "muted",
-      needed
-        ? " · " + needed + " to buy"
-        : " · everything is on a list or at home",
+      needed ? needed + " to buy" : "Everything is on a list or at home",
     ),
   );
+  summary.append(title);
   panel.append(summary);
   const others = [
     s.counts.listed ? s.counts.listed + " already on a list" : "",
     s.counts.bought ? s.counts.bought + " bought recently" : "",
   ].filter(Boolean);
-  const intro = el(
-    "p",
-    "muted",
-    "From meals planned in the next 7 days" +
-      (others.length ? " · " + others.join(" · ") : "") +
-      ". Nothing is added until you choose.",
+  panel.append(
+    el(
+      "p",
+      "meal-shopping-note",
+      "From meals planned in the next 7 days" +
+        (others.length ? " · " + others.join(" · ") : "") +
+        ". Nothing is added until you choose.",
+    ),
   );
-  const lead = el("div", "meal-grocery-lead");
-  lead.append(intro);
-  if (mayWrite() && needed > 1)
-    lead.append(
-      button(
-        "Add all " + needed,
-        () => addMealGroceries(s.needed, list),
-        "primary",
-      ),
-    );
-  panel.append(lead);
-  const rows = el("ul", "meal-suggestions");
-  const today = FieldPlanning.localDay(),
-    limit = state.mealPanelExpanded ? shown.length : 4;
-  for (const item of shown.slice(0, limit)) {
-    const row = el("li", "meal-suggestion " + item.status),
-      text = el("div", "meal-suggestion-text"),
-      name = el("strong", "", item.name);
-    text.append(name);
-    if (item.quantities.length)
-      text.append(el("span", "muted", item.quantities.join(" + ")));
-    text.append(el("span", "muted", FieldMeals.reason(item, today)));
-    row.append(text);
-    const actions = el("div", "meal-suggestion-actions");
-    if (item.status === "needed") {
-      // Same size for both; the main action comes last, as on the phone.
-      const have = button("Have it", () => {
-        FieldMeals.setHave(item.key, true);
-        render();
-      }, "quiet");
-      have.setAttribute("aria-label", "I have " + item.name);
-      actions.append(have);
-      if (mayWrite()) {
-        const add = button(
-          item.reopen?.data.project_id === list.id ? "Uncheck" : "Add",
-          () => addMealGroceries([item], list),
-        );
-        add.setAttribute("aria-label", "Add " + item.name + " to " + list.data.title);
-        actions.append(add);
-      }
-    } else {
-      actions.append(el("span", "meal-chip have", "Have it"));
-      const undo = button("Undo", () => {
-        FieldMeals.setHave(item.key, false);
-        render();
-      }, "quiet");
-      undo.setAttribute("aria-label", "Show " + item.name + " again");
-      actions.append(undo);
-    }
-    row.append(actions);
-    rows.append(row);
+  if (shown.length) panel.append(rows);
+  if (more || (mayWrite() && needed > 1)) {
+    const foot = el("footer", "meal-shopping-foot"),
+      left = el("div", "meal-shopping-foot-start"),
+      right = el("div", "meal-shopping-foot-end");
+    if (more) left.append(more);
+    if (mayWrite() && needed > 1)
+      right.append(
+        button(
+          "Add all " + needed,
+          () => addMealGroceries(s.needed, list).catch((e) => notice(e.message)),
+          "primary",
+        ),
+      );
+    foot.append(left, right);
+    panel.append(foot);
   }
-  panel.append(rows);
-  if (shown.length > limit)
-    panel.append(
-      button(
-        "Show " + (shown.length - limit) + " more",
-        () => {
-          state.mealPanelExpanded = true;
-          render();
-        },
-        "quiet",
-      ),
-    );
   root.append(panel);
 }
 function renderChecklist(root, list) {
@@ -666,9 +890,34 @@ function renderChecklist(root, list) {
     itemCategory: "all",
   });
   const fields = fieldsOf(list),
+    type = listType(list),
+    info = listTypeInfo[type],
     all = records("task").filter((t) => t.data.project_id === list.id);
   if (!fields.includes("store")) view.store = "";
   view.itemCategory ??= "all";
+  const groups = info.groups.filter(
+    ([key]) =>
+      (key !== "store" || fields.includes("store")) &&
+      (key !== "assignee" || fields.includes("assignee")) &&
+      (key !== "due" || fields.includes("due")),
+  );
+  // Until a grouping is chosen, use the first one this list's items can
+  // actually fill, so an uncategorized list is not one "No aisle yet" pile.
+  if (!view.groupChosen || !groups.some(([key]) => key === view.group))
+    view.group =
+      (
+        groups.find(([key]) =>
+          key === "aisle"
+            ? all.some(
+                (t) => t.data.item_category || FieldMeals.aisleFor(t.data.title),
+              )
+            : key === "store"
+              ? all.some((t) => (t.data.store || "").trim())
+              : key === "item_category"
+                ? false
+                : true,
+        ) || groups.find(([key]) => key === "none") || groups[0]
+      )[0];
   if (
     !["title", "added", "updated", "item_category", ...fields].includes(
       view.sort,
@@ -678,12 +927,11 @@ function renderChecklist(root, list) {
   const stores = [...new Set(all.map((t) => (t.data.store || "").trim()))].sort(
     (a, b) => a.localeCompare(b),
   );
-  const toolbar = el("div", "toolbar"),
-    filters = el("div", "view-filters"),
+  const filters = el("div", "view-filters"),
     results = el("section", "checklist-items");
   const search = input("Search this list", view.query, "search");
   search.node.dataset.liveRefresh = "list-search";
-  search.node.placeholder = "Search titles, notes, stores and links";
+  search.node.placeholder = "Search this list";
   filters.append(addField(el("div"), search).parentElement);
   const choose = (label, options, value, changed) => {
     const box = el("label"),
@@ -729,6 +977,11 @@ function renderChecklist(root, list) {
       .filter((f) => !["notes", "images", "link_url", "store"].includes(f))
       .map((f) => [f, listFieldLabels[f]]),
   ];
+  if (groups.length > 1)
+    choose("Group by", groups, view.group, (value) => {
+      view.group = value;
+      view.groupChosen = true;
+    });
   choose("Sort by", sorts, view.sort, (value) => (view.sort = value));
   choose(
     "Item category",
@@ -747,14 +1000,14 @@ function renderChecklist(root, list) {
   const clear = button("Delete checked", () => changeChecked(false), "danger");
   const reuse = button("Reuse checked", () => changeChecked(true));
   clear.disabled = true;
+  const project = FieldProjects.graph().project(list),
+    finished =
+      !!list.data.items_are_tasks && project?.data.status === "archived";
+  // Header: type, what is left and the list's own actions.
+  const head = listSummary(list, all, info),
+    headActions = el("div", "toolbar-end");
   if (mayWrite())
-    toolbar.append(
-      button(
-        "Add item",
-        () =>
-          editListItem(list, null, view.store === "__none" ? "" : view.store),
-        "primary",
-      ),
+    headActions.append(
       button("List settings", () => editCollection(list)),
       ...(list.data.items_are_tasks && all.length
         ? [
@@ -765,10 +1018,8 @@ function renderChecklist(root, list) {
             ),
           ]
         : []),
-      clear,
-      ...(list.data.perpetual !== false ? [reuse] : []),
     );
-  toolbar.append(
+  headActions.append(
     button("List history", () => {
       state.historyTarget = list.id;
       state.historyTitle = list.data.title;
@@ -777,26 +1028,28 @@ function renderChecklist(root, list) {
       render();
     }),
   );
-  const project = FieldProjects.graph().project(list),
-    finished =
-      !!list.data.items_are_tasks && project?.data.status === "archived";
-  if (finished) {
-    for (const b of toolbar.querySelectorAll("button"))
-      if (
-        b.textContent === "Add item" ||
-        b.textContent.startsWith("Reuse checked")
-      )
-        b.disabled = true;
+  head.append(headActions);
+  root.append(head);
+  if (finished)
     root.append(
       el(
         "p",
-        "",
+        "notice-line",
         "Project finished. Reopen it before adding or reopening work.",
       ),
     );
-  }
-  root.append(typeBadges(list), toolbar, filters);
-  if (list.data.template === "groceries") mealGroceryPanel(root, list);
+  if (mayWrite()) root.append(quickAddForm(list, info, view, finished));
+  if (all.length) root.append(filters);
+  // Bulk actions on checked items stay visible in every view: they also act
+  // on checked rows that the current filter hides.
+  const itemsHead = el("div", "checklist-head"),
+    countLine = el("p", "checklist-count"),
+    bulk = el("div", "toolbar-end");
+  if (mayWrite())
+    bulk.append(...(list.data.perpetual !== false ? [reuse] : []), clear);
+  itemsHead.append(countLine, bulk);
+  if (list.data.template === "groceries")
+    mealGroceryPanel(root, list);
   if (
     list.data.notify_additions === false ||
     (list.data.template !== "groceries" && list.data.item_reminders === false)
@@ -818,6 +1071,7 @@ function renderChecklist(root, list) {
           .join(" · "),
       ),
     );
+  if (all.length) root.append(itemsHead);
   root.append(results);
   let visible = [],
     matched = [];
@@ -881,18 +1135,45 @@ function renderChecklist(root, list) {
       view.itemCategory === "all";
     results.replaceChildren();
     matched = all.filter(matching);
+    const groupOf = (item) => {
+      const d = item.data;
+      if (view.group === "store")
+        return view.store ? "" : (d.store || "").trim() || "No store yet";
+      // An uncategorized grocery item is shelved by its name's likely aisle;
+      // this only orders the view and never changes the item.
+      if (view.group === "aisle")
+        return d.item_category || FieldMeals.aisleFor(d.title) || "No aisle yet";
+      if (view.group === "item_category")
+        return d.item_category || "Uncategorized";
+      if (view.group === "assignee")
+        return d.assignee ? userName(d.assignee) : "Unassigned";
+      if (view.group === "due") return dueGroup(d.due);
+      return "";
+    };
+    const aisles = itemContextProfiles.groceries.choices,
+      dueOrder = ["Overdue", "Today", "Next 7 days", "Later", "No due date"];
+    const groupRank = (name) =>
+      view.group === "aisle"
+        ? name === "No aisle yet"
+          ? "~~"
+          : String(aisles.indexOf(name) + 1 || 50).padStart(2, "0") + name
+        : view.group === "due"
+          ? String(dueOrder.indexOf(name))
+          : ["No store yet", "Uncategorized"].includes(name)
+            ? "~~"
+            : name === "Unassigned"
+              ? ""
+              : name.toLocaleLowerCase();
     visible = matched
       .filter(
         (item) =>
           view.status === "all" ||
           (item.data.status === "done") === (view.status === "done"),
       )
-      .sort((a, b) =>
-        fields.includes("store") && !view.store
-          ? String(a.data.store || "~").localeCompare(
-              String(b.data.store || "~"),
-            ) || compare(a, b)
-          : compare(a, b),
+      .sort(
+        (a, b) =>
+          groupRank(groupOf(a)).localeCompare(groupRank(groupOf(b))) ||
+          compare(a, b),
       );
     const checked = matched.filter((t) => t.data.status === "done");
     clear.textContent = `Delete checked (${checked.length})`;
@@ -901,13 +1182,10 @@ function renderChecklist(root, list) {
     reuse.disabled = finished || !checked.length;
     clear.title =
       "Delete checked items matching this search, store and item category, including hidden checked rows.";
-    results.append(
-      el(
-        "p",
-        "muted",
-        `${visible.length} of ${all.length} items · ${visible.filter((t) => t.data.status !== "done").length} unchecked`,
-      ),
-    );
+    countLine.textContent =
+      visible.length === all.length
+        ? all.length + (all.length === 1 ? " item" : " items")
+        : "Showing " + visible.length + " of " + all.length + " items";
     for (const done of [false, true]) {
       const rows = visible.filter((t) => (t.data.status === "done") === done);
       if (!rows.length) continue;
@@ -915,28 +1193,26 @@ function renderChecklist(root, list) {
         ? el("details", "checked-items")
         : el("div", "open-items");
       if (done) {
-        section.append(el("summary", "", rows.length + " checked items"));
+        section.append(el("summary", "", rows.length + " " + info.done.toLowerCase()));
         section.open = view.status === "done";
       }
-      let lastStore = null;
+      let lastGroup = null;
       for (const item of rows) {
         const d = item.data,
-          store = (d.store || "").trim();
-        if (fields.includes("store") && !view.store && lastStore !== store) {
+          store = (d.store || "").trim(),
+          group = done ? "" : groupOf(item);
+        if (group && lastGroup !== group) {
           const heading = el("div", "store-heading");
           heading.append(
-            el("h3", "", store || "No store yet"),
+            el("h3", "", group),
             el(
               "span",
               "count",
-              String(
-                rows.filter((r) => (r.data.store || "").trim() === store)
-                  .length,
-              ),
+              String(rows.filter((r) => groupOf(r) === group).length),
             ),
           );
           section.append(heading);
-          lastStore = store;
+          lastGroup = group;
         }
         const row = el("article", "checklist-item"),
           check = el("input");
@@ -964,19 +1240,53 @@ function renderChecklist(root, list) {
         );
         detail.setAttribute("aria-label", "Open item: " + d.title);
         detail.append(typeBadges(item), el("strong", "", d.title));
-        const attrs = [];
+        const attrs = [],
+          shown = done ? "" : view.group;
         if (fields.includes("quantity") && d.quantity) attrs.push(d.quantity);
-        if (fields.includes("store") && store) attrs.push(store);
+        if (fields.includes("store") && store && shown !== "store")
+          attrs.push(store);
+        if (type === "groceries" && d.item_category && shown !== "aisle")
+          attrs.push(d.item_category);
         if (fields.includes("price") && d.price)
-          attrs.push((d.currency || "USD") + " " + d.price);
+          attrs.push(formatPrice(d.price, d.currency));
         if (fields.includes("link_url") && safeShoppingLink(d.link_url))
-          attrs.push(new URL(d.link_url).hostname);
-        if (attrs.length)
-          detail.append(el("span", "list-attributes", attrs.join(" · ")));
+          attrs.push(new URL(d.link_url).hostname.replace(/^www\./, ""));
+        if (fields.includes("assignee") && d.assignee && shown !== "assignee")
+          attrs.push(userName(d.assignee));
+        if (fields.includes("priority") && d.priority && d.priority !== 3)
+          attrs.push(["Urgent", "High", "Normal", "Low"][d.priority - 1]);
+        if (fields.includes("planned_for") && d.planned_for)
+          attrs.push("Planned " + shortDate(d.planned_for));
+        if (fields.includes("estimate_minutes") && d.estimate_minutes)
+          attrs.push(d.estimate_minutes + " min");
+        if (attrs.length || (fields.includes("due") && d.due)) {
+          const line = el("span", "list-attributes", attrs.join(" · "));
+          if (fields.includes("due") && d.due) {
+            const overdue = !done && d.due < FieldPlanning.localDay();
+            line.append(
+              el(
+                "span",
+                "list-due" + (overdue ? " overdue" : ""),
+                (attrs.length ? " · " : "") +
+                  (overdue ? "Overdue · " : "Due ") +
+                  shortDate(d.due),
+              ),
+            );
+          }
+          detail.append(line);
+        }
         if (fields.includes("notes") && d.notes)
           detail.append(el("span", "muted", d.notes));
-        detail.append(historyNode(item));
+        detail.append(compactHistoryNode(item));
         const actions = el("div", "checklist-actions");
+        if (fields.includes("link_url") && safeShoppingLink(d.link_url)) {
+          const open = el("a", "button-link", "Open link");
+          open.href = safeShoppingLink(d.link_url);
+          open.target = "_blank";
+          open.rel = "noopener noreferrer";
+          open.setAttribute("aria-label", "Open link for " + d.title);
+          actions.append(open);
+        }
         if (mayWrite()) {
           const remove = button(
             "Delete",

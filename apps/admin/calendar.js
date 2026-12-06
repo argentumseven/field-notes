@@ -83,7 +83,10 @@ function renderCalendar(root) {
   else state.calendarView = view;
   const chosen = new Date(state.day + "T12:00:00"),
     weekStart = new Date(chosen);
-  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  // Meals plan forward: a meal week is the chosen day and the six after it,
+  // the same horizon as the shopping panel. Calendar weeks start on Sunday.
+  if (state.page !== "meals")
+    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
   const days = Array.from({ length: view === "week" ? 7 : 1 }, (_, i) => {
     const day = new Date(view === "week" ? weekStart : chosen);
     day.setDate(day.getDate() + i);
@@ -133,16 +136,18 @@ function renderCalendar(root) {
     "aria-label",
     "Next " + (view === "month" ? "month" : view === "week" ? "week" : "day"),
   );
+  const heading = el("h2", "calendar-title", title);
+  heading.setAttribute("aria-live", "polite");
   nav.append(
-    previous,
-    next,
-    el("h2", "", title),
     button("Today", () => {
       const now = new Date();
       state.day = FieldPlanning.localDay();
       state.month = new Date(now.getFullYear(), now.getMonth(), 1);
       render();
     }),
+    previous,
+    next,
+    heading,
   );
   for (const mode of ["day", "week", "month"]) {
     const b = button(
@@ -166,19 +171,21 @@ function renderCalendar(root) {
     modes.append(b);
   }
   toolbar.append(nav, modes);
-  if (mayWrite())
-    toolbar.append(
-      button(
-        state.page === "meals" ? "Plan food" : "New event",
-        () =>
-          eventEditor(null, undefined, state.page === "meals" ? "dinner" : ""),
-        "primary",
-      ),
-    );
-  if (state.page === "meals" && mayWrite())
-    toolbar.append(
-      button("Plan prep", () => eventEditor(null, undefined, "prep")),
-    );
+  // Creation actions share one equal-width group so "Plan food" and
+  // "Plan prep" are always the same size, side by side, on every width.
+  if (mayWrite()) {
+    const actions = el("div", "toolbar-actions");
+    if (state.page === "meals")
+      actions.append(
+        button("Plan food", () => eventEditor(null, undefined, "dinner"), "primary"),
+        button("Plan prep", () => eventEditor(null, undefined, "prep"), "primary"),
+      );
+    else
+      actions.append(
+        button("New event", () => eventEditor(null, undefined, ""), "primary"),
+      );
+    toolbar.append(actions);
+  }
   const options = el("details", "calendar-options");
   options.append(el("summary", "", "Calendar options"));
   const holidayLabel = el("label", "dialog-choice"),
@@ -211,14 +218,7 @@ function renderCalendar(root) {
       render();
     };
     options.append(label);
-  } else
-    root.append(
-      el(
-        "p",
-        "muted",
-        "Plan any food or occasion here. Show meals in Calendar is optional and never changes reminders.",
-      ),
-    );
+  }
   root.append(toolbar, options);
   if (state.page === "meals") {
     const mealDays =
@@ -1314,66 +1314,225 @@ function openGroceryList(list) {
   state.query = "";
   render();
 }
-function mealShoppingStrip(root) {
+// Creates a Groceries-type list without leaving the current page and makes it
+// this browser's Add target.
+function createGroceryList() {
+  const named = FieldMeals.groceryLists(records("list")).length;
+  return newCollection(
+    "list",
+    {
+      template: "groceries",
+      category: "food",
+      title: named ? "" : "Groceries",
+    },
+    (id) => {
+      FieldMeals.rememberTarget(id);
+      notice("Created the list. Meal ingredients are added there.");
+      render();
+    },
+  ).catch((e) => {
+    if (e?.name !== "DialogCanceled") notice(e.message);
+  });
+}
+// "Add to [list]": every Groceries-type list, by name, plus a new one. The
+// choice is remembered in this browser; nothing is chosen by title.
+function groceryTargetControl(target, compact = false) {
+  const box = el("div", "grocery-target" + (compact ? " compact" : ""));
+  if (!target.lists.length) {
+    if (mayWrite())
+      box.append(button("Create a grocery list", createGroceryList));
+    return box;
+  }
+  const id = "grocery-target-" + (compact ? "detail" : "page"),
+    label = el("label", "", "Add to"),
+    select = el("select");
+  label.htmlFor = select.id = id;
+  if (!target.list) select.append(new Option("Choose a list…", ""));
+  for (const list of target.lists)
+    select.append(new Option(list.data.title, list.id));
+  if (mayWrite()) select.append(new Option("New grocery list…", "__new"));
+  select.value = target.list?.id || "";
+  select.onchange = () => {
+    if (select.value === "__new") {
+      select.value = target.list?.id || "";
+      createGroceryList();
+      return;
+    }
+    FieldMeals.rememberTarget(select.value);
+    render();
+  };
+  box.append(label, select);
+  return box;
+}
+function groceryTargetNote(target) {
+  if (!target.lists.length)
+    return "Create a list with the Groceries type to collect what you need.";
+  if (target.list) return "";
+  return target.lost
+    ? "The list you added to before was deleted or is no longer a grocery list. Choose where to add."
+    : "You have " + target.lists.length + " grocery lists. Choose where to add.";
+}
+// Suggestion rows shared by the Meals page and a grocery list. Read-only until
+// a tap: Add creates one ordinary item on `list`; Have it hides a suggestion
+// on this device for a week and changes nothing shared.
+function mealSuggestionRows(s, list, expandedKey) {
+  const shown = s.items.filter(
+      (i) => i.status === "needed" || i.status === "have",
+    ),
+    today = FieldPlanning.localDay(),
+    expanded = state.mealPanelExpanded === expandedKey,
+    limit = expanded ? shown.length : 5,
+    rows = el("ul", "meal-suggestions");
+  for (const item of shown.slice(0, limit)) {
+    const row = el("li", "meal-suggestion " + item.status),
+      text = el("div", "meal-suggestion-text");
+    text.append(el("strong", "", item.name));
+    if (item.quantities.length)
+      text.append(el("span", "meal-quantity", item.quantities.join(" + ")));
+    text.append(el("span", "muted", FieldMeals.reason(item, today)));
+    row.append(text);
+    const actions = el("div", "meal-suggestion-actions");
+    if (item.status === "needed") {
+      const have = button(
+        "Have it",
+        () => {
+          FieldMeals.setHave(item.key, true);
+          render();
+        },
+        "quiet",
+      );
+      have.setAttribute("aria-label", "I have " + item.name);
+      actions.append(have);
+      if (mayWrite()) {
+        const add = button(
+          item.reopen && item.reopen.data.project_id === list?.id
+            ? "Uncheck"
+            : "Add",
+          () =>
+            addMealGroceries([item], list).catch((e) => notice(e.message)),
+        );
+        add.disabled = !list;
+        add.setAttribute(
+          "aria-label",
+          list
+            ? "Add " + item.name + " to " + list.data.title
+            : "Add " + item.name + " · choose a list first",
+        );
+        actions.append(add);
+      }
+    } else {
+      actions.append(el("span", "meal-chip have", "Have it"));
+      const undo = button(
+        "Undo",
+        () => {
+          FieldMeals.setHave(item.key, false);
+          render();
+        },
+        "quiet",
+      );
+      undo.setAttribute("aria-label", "Show " + item.name + " again");
+      actions.append(undo);
+    }
+    row.append(actions);
+    rows.append(row);
+  }
+  const more =
+    shown.length > limit
+      ? button(
+          "Show " + (shown.length - limit) + " more",
+          () => {
+            state.mealPanelExpanded = expandedKey;
+            render();
+          },
+          "quiet",
+        )
+      : null;
+  return { rows, more, shown };
+}
+function shoppingCounts(s) {
+  const counts = el("div", "meal-shopping-counts");
+  for (const [status, label] of [
+    ["needed", "to buy"],
+    ["listed", "on a list"],
+    ["bought", "bought"],
+    ["have", "at home"],
+  ])
+    if (s.counts[status])
+      counts.append(
+        el("span", "meal-chip " + status, s.counts[status] + " " + label),
+      );
+  return counts;
+}
+// Meals page: what the next 7 days of meals need, added from right here to
+// whichever grocery list this browser chose.
+function mealShoppingPanel(root) {
   const s = mealShopping(),
-    strip = el("section", "meal-shopping");
-  strip.setAttribute("aria-label", "Shopping for the next 7 days");
-  const text = el("div", "meal-shopping-text");
-  text.append(el("strong", "", "Shopping · next 7 days"));
-  if (!s.items.length)
-    text.append(
+    target = FieldMeals.target(records("list")),
+    panel = el("section", "meal-shopping");
+  panel.setAttribute("aria-labelledby", "meal-shopping-title");
+  const head = el("header", "meal-shopping-head"),
+    titles = el("div", "meal-shopping-text"),
+    heading = el("h2", "", "Shopping · next 7 days");
+  heading.id = "meal-shopping-title";
+  titles.append(heading);
+  if (s.items.length) titles.append(shoppingCounts(s));
+  head.append(titles);
+  if (s.items.length) head.append(groceryTargetControl(target));
+  panel.append(head);
+  if (!s.items.length) {
+    panel.append(
       el(
-        "span",
+        "p",
         "muted",
-        "Add ingredients to a meal or plan from a recipe. Anything missing from your grocery list shows here.",
+        "Add ingredients to a meal, or plan one from a recipe. Anything you still need shows here.",
       ),
     );
-  else {
-    const counts = el("div", "meal-shopping-counts");
-    for (const [status, label] of [
-      ["needed", "to buy"],
-      ["listed", "on list"],
-      ["bought", "bought"],
-      ["have", "have"],
-    ])
-      if (s.counts[status])
-        counts.append(
-          el(
-            "span",
-            "meal-chip " + status,
-            s.counts[status] + " " + label,
-          ),
-        );
-    text.append(counts);
+    root.append(panel);
+    return;
   }
-  strip.append(text);
-  const actions = el("div", "meal-shopping-actions");
-  if (!s.lists.length) {
-    if (mayWrite())
-      actions.append(
-        button("Create a Groceries list", () =>
-          newCollection("list", { template: "groceries", title: "Groceries" }),
-        ),
-      );
-  } else {
-    const target = s.lists[0];
-    if (mayWrite() && s.needed.length)
-      actions.append(
-        button(
-          "Add " +
-            s.needed.length +
-            " to " +
-            target.data.title,
-          () => addMealGroceries(s.needed, target),
-          "primary",
-        ),
-      );
-    actions.append(
-      button("Open " + target.data.title, () => openGroceryList(target)),
+  const note = groceryTargetNote(target);
+  if (note) panel.append(el("p", "meal-shopping-note", note));
+  const { rows, more, shown } = mealSuggestionRows(s, target.list, "meals");
+  if (shown.length) panel.append(rows);
+  else
+    panel.append(
+      el(
+        "p",
+        "muted",
+        "Everything for these meals is on a list, bought recently or at home.",
+      ),
     );
+  const foot = el("footer", "meal-shopping-foot"),
+    left = el("div", "meal-shopping-foot-start"),
+    right = el("div", "meal-shopping-foot-end");
+  if (more) left.append(more);
+  if (target.list)
+    right.append(
+      button(
+        "Open " + target.list.data.title,
+        () => openGroceryList(target.list),
+        "quiet",
+      ),
+    );
+  if (mayWrite() && s.needed.length) {
+    const all = button(
+      "Add all " + s.needed.length,
+      () => addMealGroceries(s.needed, target.list).catch((e) => notice(e.message)),
+      "primary",
+    );
+    all.disabled = !target.list;
+    if (target.list)
+      all.setAttribute(
+        "aria-label",
+        "Add all " + s.needed.length + " to " + target.list.data.title,
+      );
+    right.append(all);
   }
-  strip.append(actions);
-  root.append(strip);
+  if (left.childNodes.length || right.childNodes.length) {
+    foot.append(left, right);
+    panel.append(foot);
+  }
+  root.append(panel);
 }
 function mealCard(record, data, shopping) {
   const occurrence = data.starts_at,
@@ -1431,75 +1590,115 @@ function mealsOn(day) {
     .filter((x) => x.record.kind === "event" && !x.windowOnly)
     .map((x) => x.record);
 }
-function renderMealsOverview(root, days) {
-  mealShoppingStrip(root);
-  const shopping = mealShopping(days[0], days.length),
-    today = FieldPlanning.localDay(),
-    planner = el(
-      "div",
-      "meal-planner" + (days.length > 7 ? " compact" : ""),
-    );
+const MEAL_COLUMNS = [
+  ...MEAL_SLOTS,
+  ["other", "Snacks & prep", "16:00"],
+];
+function mealDayLabel(day, options = { weekday: "long", month: "short", day: "numeric" }) {
+  return new Date(day + "T12:00").toLocaleDateString([], options);
+}
+function planMealOn(day, time, kind) {
+  const date = new Date(day + "T12:00");
+  state.day = day;
+  state.month = new Date(date.getFullYear(), date.getMonth(), 1);
+  return eventEditor(null, time, kind);
+}
+// A week (or a day) is a grid: one row per day, one column per meal, so the
+// same meal lines up down the week. Narrow screens stack each day's meals.
+function renderMealWeek(root, days, shopping) {
+  const today = FieldPlanning.localDay(),
+    grid = el("div", "meal-week");
+  grid.setAttribute("role", "table");
+  grid.setAttribute("aria-label", "Meals by day");
+  const header = el("div", "meal-week-row meal-week-header");
+  header.setAttribute("role", "row");
+  const corner = el("span", "meal-week-corner", "Day");
+  corner.setAttribute("role", "columnheader");
+  header.append(corner);
+  for (const [, name] of MEAL_COLUMNS) {
+    const cell = el("span", "meal-week-column", name);
+    cell.setAttribute("role", "columnheader");
+    header.append(cell);
+  }
+  grid.append(header);
   for (const day of days) {
-    const section = el(
+    const past = day < today,
+      row = el(
+        "div",
+        "meal-week-row" + (day === today ? " today" : "") + (past ? " past" : ""),
+      );
+    row.setAttribute("role", "row");
+    const dayCell = el("div", "meal-week-day");
+    dayCell.setAttribute("role", "rowheader");
+    dayCell.append(
+      el("strong", "", mealDayLabel(day, { weekday: "long" })),
+      el("span", "muted", mealDayLabel(day, { month: "short", day: "numeric" })),
+    );
+    if (day === today) dayCell.append(el("span", "meal-chip today", "Today"));
+    row.append(dayCell);
+    const bySlot = new Map(MEAL_COLUMNS.map(([k]) => [k, []]));
+    for (const r of mealsOn(day)) bySlot.get(mealSlot(r.data)).push(r);
+    for (const [key, name, time] of MEAL_COLUMNS) {
+      const cell = el("div", "meal-cell"),
+        meals = bySlot.get(key);
+      cell.setAttribute("role", "cell");
+      cell.append(el("span", "meal-cell-label", name));
+      for (const r of meals) cell.append(mealCard(r, r.data, shopping));
+      if (mayWrite() && !past) {
+        const add = button(
+          meals.length ? "+" : key === "other" ? "+ Prep" : "+ Add",
+          () => planMealOn(day, time, key === "other" ? "prep" : "dinner"),
+          "meal-slot-add" + (meals.length ? " more" : ""),
+        );
+        add.setAttribute(
+          "aria-label",
+          (key === "other" ? "Plan prep" : "Plan " + name.toLowerCase()) +
+            " on " +
+            mealDayLabel(day),
+        );
+        cell.append(add);
+      } else if (!meals.length) cell.append(el("span", "meal-slot-empty", "—"));
+      row.append(cell);
+    }
+    grid.append(row);
+  }
+  root.append(grid);
+}
+function renderMealsOverview(root, days) {
+  mealShoppingPanel(root);
+  const shopping = mealShopping(days[0], days.length);
+  if (days.length <= 7) {
+    renderMealWeek(root, days, shopping);
+    return;
+  }
+  // Month: a compact card per day; open a day in Week to plan by meal.
+  const today = FieldPlanning.localDay(),
+    planner = el("div", "meal-planner compact");
+  for (const day of days) {
+    const meals = mealsOn(day),
+      section = el(
         "section",
         "meal-day" +
           (day === today ? " today" : "") +
-          (day < today ? " past" : ""),
+          (day < today ? " past" : "") +
+          (meals.length ? "" : " empty"),
       ),
-      date = new Date(day + "T12:00"),
-      label = date.toLocaleDateString([], {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-      }),
-      head = el("header", "meal-day-head");
-    head.append(
-      el("h3", "", label),
-      ...(day === today ? [el("span", "meal-chip today", "Today")] : []),
-    );
+      head = el("header", "meal-day-head"),
+      open = button(
+        mealDayLabel(day, { weekday: "short", month: "short", day: "numeric" }),
+        () => {
+          state.day = day;
+          state.mealsView = "week";
+          render();
+        },
+        "meal-day-open",
+      );
+    open.setAttribute("aria-label", "Plan the week from " + mealDayLabel(day));
+    head.append(open);
+    if (day === today) head.append(el("span", "meal-chip today", "Today"));
     section.append(head);
-    const meals = mealsOn(day),
-      bySlot = new Map([...MEAL_SLOTS.map(([k]) => [k, []]), ["other", []]]);
-    for (const r of meals) bySlot.get(mealSlot(r.data)).push(r);
-    if (days.length > 7 || (day < today && !meals.length)) {
-      if (!meals.length) {
-        section.classList.add("empty");
-        section.append(el("p", "muted", "Nothing planned"));
-      }
-      for (const r of meals) section.append(mealCard(r, r.data, shopping));
-      planner.append(section);
-      continue;
-    }
-    for (const [key, name, time] of MEAL_SLOTS) {
-      // Past days list what was eaten; only today and later offer empty slots.
-      if (day < today && !bySlot.get(key).length) continue;
-      const slot = el("div", "meal-slot");
-      slot.append(el("span", "meal-slot-label", name));
-      for (const r of bySlot.get(key))
-        slot.append(mealCard(r, r.data, shopping));
-      if (!bySlot.get(key).length && mayWrite() && day >= today) {
-        const add = button(
-          "+ " + name,
-          () => {
-            state.day = day;
-            state.month = new Date(date.getFullYear(), date.getMonth(), 1);
-            return eventEditor(null, time, "dinner");
-          },
-          "meal-slot-add",
-        );
-        add.setAttribute("aria-label", "Plan " + name.toLowerCase() + " on " + label);
-        slot.append(add);
-      } else if (!bySlot.get(key).length)
-        slot.append(el("span", "meal-slot-empty", "—"));
-      section.append(slot);
-    }
-    if (bySlot.get("other").length) {
-      const slot = el("div", "meal-slot other");
-      slot.append(el("span", "meal-slot-label", "Prep & other"));
-      for (const r of bySlot.get("other"))
-        slot.append(mealCard(r, r.data, shopping));
-      section.append(slot);
-    }
+    if (!meals.length) section.append(el("p", "muted", "Nothing planned"));
+    for (const r of meals) section.append(mealCard(r, r.data, shopping));
     planner.append(section);
   }
   root.append(planner);
@@ -1586,36 +1785,39 @@ function mealIngredientsSection(record, own) {
   section.append(list);
   const missing = entries.filter((e) => e.status === "needed");
   if (missing.length && mayWrite()) {
-    if (stock.lists.length) {
-      const target = stock.lists[0];
-      section.append(
-        button(
-          "Add " + missing.length + " missing to " + target.data.title,
-          () =>
-            addMealGroceries(
-              FieldMeals.suggestions(missing, {
-                id: record.id,
-                title: d.title,
-                day: d.all_day
-                  ? d.start_date
-                  : FieldPlanning.localDay(
-                      new Date((state.mealOccurrence || d.starts_at) * 1000),
-                    ),
-                at: state.mealOccurrence || d.starts_at,
-              }),
-              target,
-            ),
-          "primary",
-        ),
+    const target = FieldMeals.target(records("list")),
+      foot = el("div", "meal-ingredients-foot");
+    foot.append(groceryTargetControl(target, true));
+    if (target.lists.length) {
+      const add = button(
+        "Add " + missing.length + " missing",
+        () =>
+          addMealGroceries(
+            FieldMeals.suggestions(missing, {
+              id: record.id,
+              title: d.title,
+              day: d.all_day
+                ? d.start_date
+                : FieldPlanning.localDay(
+                    new Date((state.mealOccurrence || d.starts_at) * 1000),
+                  ),
+              at: state.mealOccurrence || d.starts_at,
+            }),
+            target.list,
+          ).catch((e) => notice(e.message)),
+        "primary",
       );
-    } else
-      section.append(
-        el(
-          "p",
-          "muted",
-          "Create a list with the Groceries type to collect missing ingredients.",
-        ),
-      );
+      add.disabled = !target.list;
+      if (target.list)
+        add.setAttribute(
+          "aria-label",
+          "Add " + missing.length + " missing to " + target.list.data.title,
+        );
+      foot.append(add);
+    }
+    section.append(foot);
+    const note = groceryTargetNote(target);
+    if (note) section.append(el("p", "meal-shopping-note", note));
   }
   return section;
 }
@@ -1629,12 +1831,15 @@ function renderMealDetail(record) {
   detail.setAttribute("role", "dialog");
   detail.setAttribute("aria-modal", "true");
   detail.setAttribute("aria-label", "Meal workflow");
-  const head = el("div", "detail-header");
-  head.append(
-    el("strong", "", record.data.title),
-    button("Close", closeDetail),
+  const head = el("div", "detail-header meal-detail-header"),
+    titles = el("div", "meal-detail-titles");
+  titles.append(
+    el("span", "eyebrow", record.data.meal_kind === "prep" ? "Prep session" : "Meal"),
+    el("h2", "", record.data.title),
+    el("p", "muted", "Ready " + cookingClock(occurrence)),
   );
-  detail.append(head, el("p", "", "Ready " + cookingClock(occurrence)));
+  head.append(titles, button("Close", closeDetail, "quiet"));
+  detail.append(head);
   const own =
     mayWrite() && (isAdmin() || record.data.author_id === state.actor.user_id);
   if (own) {
@@ -1666,14 +1871,19 @@ function renderMealDetail(record) {
     detail.append(actions);
   }
   detail.append(mealIngredientsSection(record, own));
+  const prepHead = el("div", "meal-prep-head");
+  prepHead.append(el("h3", "", "Preparation"));
+  detail.append(prepHead);
   if (record.data.all_day) {
-    detail.append(el("p", "", "Set a ready time to calculate preparation."));
+    detail.append(
+      el("p", "muted", "Set a ready time to calculate preparation."),
+    );
   } else if (!plan.items.length)
     detail.append(
       el(
         "p",
-        "",
-        "Add your own items and phases. The ready time sets their deadlines; durations and dependencies calculate when to begin.",
+        "muted",
+        "No preparation planned. Use Edit preparation to add items and phases; the ready time sets their deadlines, and durations and dependencies work out when to begin.",
       ),
     );
   else {

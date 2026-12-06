@@ -52,7 +52,8 @@ test('installed certificate selects the public or original-signer compatibility 
    assert.deepEqual((await f.request('/api/device/update/chunks/'+expected.sha256+'/0',{base:f.device,token})).data,bytes);
   }
   assert.equal((await f.request('/api/device/update',{base:f.device,token})).data.artifact.signer_sha256,legacy.signer_sha256,'old metadata clients can still update using their original key');
-  const unavailable=(await f.request('/api/device/update',{base:f.device,token,body:{installed_signer_sha256:'c'.repeat(64)}})).data;assert.equal(unavailable.available,false);assert.equal(unavailable.reason,'signer_unavailable');assert.equal(unavailable.offered_code,release.android_version_code);
+  const unavailable=(await f.request('/api/device/update',{base:f.device,token,body:{installed_signer_sha256:'c'.repeat(64)}})).data;assert.equal(unavailable.available,false);assert.equal(unavailable.reason,'signer_unavailable');assert.equal(unavailable.offered_code,release.android_version_code);assert.equal(unavailable.signer_status,'unknown');assert.doesNotMatch(unavailable.message,/uninstall/);
+  const retired=(await f.request('/api/device/update',{base:f.device,token,body:{installed_signer_sha256:'e5d93fbb7b98f02f94a3ed6c35ce35e64d07d4adadcc698fa7b0099c8e0fb488'}})).data;assert.equal(retired.available,false);assert.equal(retired.reason,'signer_unavailable','0.11 clients only recognise this reason');assert.equal(retired.signer_status,'retired');assert.match(retired.message,/retired.*no queued changes.*revoke.*uninstall.*pair it again/s);
   assert.equal((await f.request('/api/device/update',{base:f.device,token,body:{installed_signer_sha256:'bad'}})).status,400);
   assert.equal((await f.request('/api/snapshot',{token})).status,200);
  }finally{await f?.close();await rm(root,{recursive:true,force:true});}

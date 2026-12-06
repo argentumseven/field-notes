@@ -20,6 +20,35 @@ are reference checklists whose items stay in that list. A list can be standalone
 or grouped under a project; its work contributes to that project's progress.
 See [Tasks and projects](PROJECTS.md) for Household/honey-do examples and safe moves.
 
+### How each type behaves on the web
+
+On the web, **List type** comes right after the name in the list form. Changing
+it fills in that type's starting fields, and a line under the menu says what
+the type is for. **Task list** is the only control that makes items work tasks:
+the separate checkbox is gone, and the stored flag follows the type.
+
+| Type | Header summary | Grouped by default | Checked items are |
+| --- | --- | --- | --- |
+| Groceries | to buy and in the cart; a total when the Price field is on | Aisle | In the cart |
+| Online shopping | to buy and bought; a total to spend from prices | Store | Bought |
+| Task list | open and done counts and a progress bar | Assignee, else due date | Done |
+| General and Custom | unchecked and checked counts | None (item category available) | Checked |
+
+- **Quick add.** Every list has one line at the top. Type and press Enter to add
+  an item; with nothing typed, **Add item** opens the full item form.
+  - On a grocery list, "2 red onions" becomes **Red onions** with quantity 2.
+    It also gets a first aisle guess (Produce) from whole-word matches.
+  - On a shopping list, a pasted link becomes the item's web link. The item is
+    titled from the page address and gets the shop's name as its store.
+- **Aisle groups** are a display guess when an item has no item category. They
+  never change the stored item. The default grouping is the first one the items
+  can fill. A **Group by** you pick yourself stays for that list until the page
+  is reloaded.
+- **Rows** show only the fields the type uses: quantity, store, aisle, price,
+  link, assignee, priority, planned day, effort and due date. Overdue dates are
+  marked, and a web link opens in a new tab without sharing the page you came
+  from.
+
 ## Non-destructive list release
 
 Work-task lists can release their direct tasks to Inbox through **Unbundle

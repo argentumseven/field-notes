@@ -119,7 +119,7 @@ test("recipe-linked meals suggest missing groceries and only taps add items", as
     // The shopping strip and meal detail derive status without writing.
     const strip = page.locator(".meal-shopping");
     await strip.getByText("2 to buy", { exact: true }).waitFor();
-    await strip.getByText("1 on list", { exact: true }).waitFor();
+    await strip.getByText("1 on a list", { exact: true }).waitFor();
     await page.getByRole("button", { name: /^Taco night/ }).click();
     const detail = page.locator(".meal-detail");
     await detail.getByText("From recipe · Fish tacos").waitFor();
@@ -162,17 +162,17 @@ test("recipe-linked meals suggest missing groceries and only taps add items", as
       return refresh().then(render);
     }, list);
     const panel = page.locator(".meal-grocery-panel");
-    await panel.getByText(" · 2 to buy").waitFor();
+    await panel.getByText("2 to buy", { exact: true }).waitFor();
     const count = (await read()).filter((r) => r.kind === "task").length;
     await panel
       .getByRole("button", { name: "I have Coriander", exact: true })
       .click();
-    await panel.getByText(" · 1 to buy").waitFor();
+    await panel.getByText("1 to buy", { exact: true }).waitFor();
     assert.equal((await read()).filter((r) => r.kind === "task").length, count);
     await panel
       .getByRole("button", { name: "Add Vegetable stock to Groceries", exact: true })
       .click();
-    await panel.getByText(" · everything is on a list or at home").waitFor();
+    await panel.getByText("Everything is on a list or at home", { exact: true }).waitFor();
     const stock = (await read()).find(
       (r) => r.kind === "task" && r.data.title === "Vegetable stock",
     );
@@ -181,7 +181,7 @@ test("recipe-linked meals suggest missing groceries and only taps add items", as
     await panel
       .getByRole("button", { name: "Show Coriander again", exact: true })
       .click();
-    await panel.getByText(" · 1 to buy").waitFor();
+    await panel.getByText("1 to buy", { exact: true }).waitFor();
 
     // Turning a meal into a regular event removes its ingredient copy.
     await page.evaluate(() => {
@@ -229,7 +229,7 @@ test("recipe-linked meals suggest missing groceries and only taps add items", as
       state.page = "tasks";
       render();
     }, list);
-    await guest.locator(".meal-grocery-panel").getByText(" · 1 to buy").waitFor();
+    await guest.locator(".meal-grocery-panel").getByText("1 to buy", { exact: true }).waitFor();
     assert.equal(
       await guest.locator(".meal-grocery-panel").getByRole("button", { name: /^Add/ }).count(),
       0,

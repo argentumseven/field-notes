@@ -6,6 +6,12 @@ use sha2::{Digest, Sha256};
 use std::{io::Read, path::PathBuf, sync::Arc};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 pub const CHUNK_SIZE: u64 = 256 * 1024;
+/// Public signing certificates whose private keys no longer exist. Android
+/// installs an update only when its signer matches the installed app, so no
+/// server can offer these phones an in-place update. They need a fresh
+/// installation and pairing after their work is synced (docs/UPDATES.md).
+pub const RETIRED_SIGNERS: &[&str] =
+    &["e5d93fbb7b98f02f94a3ed6c35ce35e64d07d4adadcc698fa7b0099c8e0fb488"];
 #[derive(Clone)]
 pub struct Downloads {
     root: PathBuf,
@@ -141,9 +147,7 @@ impl Downloads {
                 .filter(|v| v.info["signer_sha256"].as_str() == Some(value))
             {
                 Some(legacy) => legacy,
-                None => {
-                    return json!({"available":false,"reason":"signer_unavailable","offered_code":self.info["version_code"],"offered_version":self.info["version"],"message":"A matching original-signer compatibility APK is needed. The administrator must retain the phone's existing signing key; keep pairing and saved work."})
-                }
+                None => return self.signer_unavailable(value),
             },
         };
         let mut value = choice.update_metadata();
@@ -153,6 +157,18 @@ impl Downloads {
             "compatibility"
         });
         value
+    }
+    /// Older clients show `message` as given, so it carries the whole answer.
+    /// `reason` stays `signer_unavailable` because those clients only
+    /// recognise that value; `signer_status` tells newer ones why.
+    fn signer_unavailable(&self, signer: &str) -> Value {
+        let version = self.info["version"].as_str().unwrap_or("the new version");
+        let (status, message) = if RETIRED_SIGNERS.contains(&signer) {
+            ("retired", format!("This app was installed from the Field Notes 0.11 public APK. Its signing key was retired and no longer exists, and Android only installs updates signed with the same key, so {version} cannot replace it in place. This app, its pairing and your saved work keep working. To move to {version}: wait until this phone has no queued changes, revoke it in Management, uninstall Field Notes, install the APK from the server's Android app download and pair it again."))
+        } else {
+            ("unknown", format!("This app's signing key does not match {version} on this server, and Android only installs updates signed with the same key. Keep this app, its pairing and your saved work. The administrator needs the original signing key to build a matching compatibility APK."))
+        };
+        json!({"available":false,"reason":"signer_unavailable","signer_status":status,"offered_code":self.info["version_code"],"offered_version":self.info["version"],"message":message})
     }
     pub async fn legacy_file(&self, name: &str) -> Result<Response, Fault> {
         self.legacy
@@ -249,6 +265,35 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+    #[test]
+    fn retired_public_signer_is_told_to_reinstall_not_to_wait() {
+        let f = Fixture::new();
+        let d = Downloads::load(f.0.clone()).unwrap();
+        let retired = d.update_for_signer(Some(RETIRED_SIGNERS[0]));
+        assert_eq!(retired["available"], false);
+        assert_eq!(retired["reason"], "signer_unavailable");
+        assert_eq!(retired["signer_status"], "retired");
+        let message = retired["message"].as_str().unwrap();
+        for part in [
+            "retired",
+            "no queued changes",
+            "revoke",
+            "uninstall",
+            "pair it again",
+            env!("CARGO_PKG_VERSION"),
+        ] {
+            assert!(message.contains(part), "{part} missing from {message}");
+        }
+        let unknown = d.update_for_signer(Some(&"c".repeat(64)));
+        assert_eq!(unknown["reason"], "signer_unavailable");
+        assert_eq!(unknown["signer_status"], "unknown");
+        let message = unknown["message"].as_str().unwrap();
+        assert!(
+            !message.contains("uninstall"),
+            "only a retired key means reinstalling: {message}"
+        );
+        assert!(message.contains("original signing key"));
     }
     #[test]
     fn mismatched_bytes_are_never_offered() {

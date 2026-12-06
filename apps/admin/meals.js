@@ -179,6 +179,38 @@ const FieldMeals = (() => {
       .sort((a, b) => a.data.title.localeCompare(b.data.title));
   }
 
+  // The list that Add writes to. Only Groceries-type lists qualify and a list
+  // is never picked by its title. A remembered choice is used while that list
+  // still exists; a single list is used without asking; with several and no
+  // valid choice the person picks first. `lost` reports that the remembered
+  // list was deleted or stopped being a Groceries list.
+  const TARGET_KEY = "field-notes-meal-grocery-list";
+  function rememberedTarget() {
+    try {
+      return localStorage.getItem(TARGET_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+  function rememberTarget(id) {
+    try {
+      if (id) localStorage.setItem(TARGET_KEY, id);
+      else localStorage.removeItem(TARGET_KEY);
+    } catch {}
+  }
+  function target(lists, remembered = rememberedTarget()) {
+    const groceries = groceryLists(lists),
+      chosen = remembered
+        ? groceries.find((l) => l.id === remembered) || null
+        : null;
+    return {
+      lists: groceries,
+      list: chosen || (groceries.length === 1 ? groceries[0] : null),
+      chosen: !!chosen,
+      lost: !!remembered && !chosen,
+    };
+  }
+
   // Grocery items across every Groceries-type list, keyed once per render.
   function inventory(lists, tasks) {
     const groceries = groceryLists(lists),
@@ -297,6 +329,31 @@ const FieldMeals = (() => {
     return [...grouped.values()];
   }
 
+  // A first guess at the aisle for a grocery item, so a grocery list can be
+  // grouped by aisle without filing every item by hand. Whole words only;
+  // anything unknown stays uncategorized and every guess stays editable.
+  const AISLES = [
+    ["Frozen", "frozen ice cream popsicle"],
+    ["Bakery", "bread bagel bun roll baguette croissant tortilla pita wrap muffin cake loaf naan"],
+    ["Dairy & eggs", "milk cheese cheddar mozzarella parmesan feta yogurt yoghurt butter cream egg kefir"],
+    ["Meat & seafood", "chicken beef pork lamb turkey mince sausage bacon ham steak fish salmon tuna cod shrimp prawn fillet"],
+    ["Produce", "apple banana orange lemon lime grape berry strawberry blueberry raspberry avocado tomato potato onion garlic carrot celery lettuce spinach kale cabbage cucumber pepper broccoli cauliflower mushroom zucchini courgette herb parsley coriander cilantro basil mint ginger pear peach plum mango melon leek squash pumpkin corn bean sprout salad scallion shallot"],
+    ["Drinks", "water juice soda coffee tea beer wine lemonade"],
+    ["Snacks", "chip crisp cracker cookie biscuit popcorn chocolate candy pretzel nut almond peanut cashew"],
+    ["Cleaning & household", "detergent soap bleach sponge foil towel tissue napkin trash bag dishwasher laundry cleaner"],
+    ["Personal care", "shampoo conditioner toothpaste toothbrush deodorant razor lotion sunscreen floss"],
+    ["Pet supplies", "dog cat litter kibble pet"],
+    ["Pantry", "rice pasta spaghetti noodle flour sugar salt oil vinegar oat cereal lentil chickpea stock broth sauce spice honey jam peanut butter tin can canned soup cumin paprika cinnamon yeast quinoa"],
+  ].map(([aisle, words]) => [aisle, new Set(words.split(" "))]);
+  function aisleFor(name) {
+    const words = keyOf(name).split(" ").filter(Boolean);
+    if (!words.length) return "";
+    // Frozen and bakery words win over the food they describe.
+    for (const [aisle, set] of AISLES)
+      if (words.some((w) => set.has(w))) return aisle;
+    return "";
+  }
+
   const STATUS = {
     needed: "To buy",
     listed: "On list",
@@ -347,6 +404,9 @@ const FieldMeals = (() => {
     haveMap,
     setHave,
     groceryLists,
+    target,
+    rememberTarget,
+    rememberedTarget,
     inventory,
     statuses,
     shopping,
@@ -355,6 +415,7 @@ const FieldMeals = (() => {
     reason,
     shortDay,
     itemData,
+    aisleFor,
   };
 })();
 if (typeof module !== "undefined") module.exports = FieldMeals;

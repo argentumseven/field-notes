@@ -141,6 +141,20 @@ function select(label, options, value) {
   n.value = value;
   return { label: f.label, node: n };
 }
+// "1 task", "2 tasks"; pass the plural when adding s is wrong.
+function plural(n, one, many = one + "s") {
+  return n + " " + (n === 1 ? one : many);
+}
+function roleLabel(role) {
+  return (
+    {
+      viewer: "Viewer",
+      member: "Member",
+      admin: "Administrator",
+      owner: "Owner",
+    }[role] || role
+  );
+}
 function addField(parent, f) {
   parent.append(f.label, f.node);
   return f.node;
@@ -665,9 +679,14 @@ function renderWorkspace(viewKey) {
         ),
       ),
     );
-  bottom.append(
-    el("div", "person", state.actor.name + " · " + state.actor.role),
+  const person = el("div", "person"),
+    personRow = el("div", "person-row");
+  person.append(
+    el("strong", "", state.actor.name),
+    el("span", "muted", roleLabel(state.actor.role)),
   );
+  personRow.append(person);
+  bottom.append(personRow);
   const out = button(
     "Sign out",
     async () => {
@@ -683,7 +702,7 @@ function renderWorkspace(viewKey) {
     "quiet",
   );
   out.id = "logout";
-  bottom.append(out);
+  personRow.append(out);
   const syncChoice = el("label", "auto-refresh-choice"),
     auto = el("input");
   auto.type = "checkbox";
@@ -700,7 +719,34 @@ function renderWorkspace(viewKey) {
   syncChoice.append(auto, document.createTextNode("Auto refresh"));
   side.append(bottom);
   const top = el("header", "topline"),
-    titles = el("div");
+    titles = el("div"),
+    container = state.project ? byId(state.project) : null;
+  // Inside a list or project the way back sits above its title.
+  if (container)
+    titles.append(
+      button(
+        container.kind === "list" && container.data.project_id
+          ? "‹ " + (byId(container.data.project_id)?.data.title || "Project")
+          : container.kind === "list"
+            ? "‹ All lists"
+            : "‹ All projects",
+        () => {
+          state.project =
+            container.kind === "list"
+              ? container.data.project_id || null
+              : null;
+          state.projectGroup = "";
+          state.page = state.project
+            ? "tasks"
+            : container.kind === "list"
+              ? "lists"
+              : "projects";
+          state.query = "";
+          render();
+        },
+        "back-link",
+      ),
+    );
   titles.append(
     el(
       "h1",
@@ -733,28 +779,39 @@ function renderWorkspace(viewKey) {
     el(
       "p",
       "subtitle",
-      {
-        inbox: "Capture tasks before choosing where they belong.",
-        notes: "References and ideas, without a task attached.",
-        recipes: "Ingredients and cooking instructions, kept together.",
-        collections: "Lists for ongoing things. Projects for outcomes.",
-        waiting: "Blocked tasks and work claimed by someone else.",
-        completed: "Finished tasks, kept for reference.",
-        undated: "Open work without a planned day or deadline.",
-        focus: "Your next steps, ranked by priority, time and effort.",
-        tasks: "Every task. Dates are optional.",
-        assignments:
-          "Responsibility across your household, with active work shown separately.",
-        mine: "Open work assigned to you, plus tasks you are working on.",
-        unassigned: "Open tasks without a responsible person yet.",
-        calendar: "Your calendar, on your server.",
-        meals: "Meals, snacks, food occasions and preparation.",
-        admin: "People, enrolled devices and server maintenance.",
-        archive:
-          "Encrypted copies, duplicate-safe imports and retained alternatives.",
-        history:
-          "Who added, changed or removed something, with server timestamps.",
-      }[state.page],
+      container
+        ? container.kind === "list"
+          ? listSubtitle(container)
+          : (container.data.notes || "").split("\n")[0].slice(0, 200) ||
+            "An outcome with its own tasks and lists."
+        : {
+            inbox: "Capture tasks before choosing where they belong.",
+            notes: "References and ideas, without a task attached.",
+            recipes: "Ingredients and cooking instructions, kept together.",
+            later:
+              "Ideas for someday and notes that remind you when it is time.",
+            collections: "Lists for ongoing things. Projects for outcomes.",
+            lists:
+              "Groceries, online shopping, work and any checklist you come back to.",
+            projects: "Outcomes with their own tasks, lists and target dates.",
+            waiting: "Blocked tasks and work claimed by someone else.",
+            completed: "Finished tasks, kept for reference.",
+            undated: "Open work without a planned day or deadline.",
+            focus: "Your next steps, ranked by priority, time and effort.",
+            tasks: "Every task. Dates are optional.",
+            assignments:
+              "Responsibility across your household, with active work shown separately.",
+            mine: "Open work assigned to you, plus tasks you are working on.",
+            unassigned: "Open tasks without a responsible person yet.",
+            calendar: "Your calendar, on your server.",
+            meals:
+              "Plan meals, snacks and prep, and see what to buy. Showing meals in Calendar is optional.",
+            admin: "People, enrolled devices and server maintenance.",
+            archive:
+              "Encrypted copies, duplicate-safe imports and retained alternatives.",
+            history:
+              "Who added, changed or removed something, with server timestamps.",
+          }[state.page],
     ),
   );
   const sync = el("div", "sync");
@@ -812,28 +869,6 @@ function renderWorkspace(viewKey) {
   }
   if (state.project) {
     const c = byId(state.project);
-    if (c)
-      main.append(
-        button(
-          c.kind === "list" && c.data.project_id
-            ? "‹ " + (byId(c.data.project_id)?.data.title || "Project")
-            : c.kind === "list"
-              ? "‹ All lists"
-              : "‹ All projects",
-          () => {
-            state.project =
-              c.kind === "list" ? c.data.project_id || null : null;
-            state.projectGroup = "";
-            state.page = state.project
-              ? "tasks"
-              : c.kind === "list"
-                ? "lists"
-                : "projects";
-            state.query = "";
-            render();
-          },
-        ),
-      );
     if (c?.kind === "list") {
       renderChecklist(main, c);
       return;
@@ -868,6 +903,7 @@ function renderWorkspace(viewKey) {
   for (const [key, label] of [
     ["focus", "Focus"],
     ["tasks", "All tasks"],
+    ["inbox", "Inbox"],
     ["mine", "My tasks"],
     ["unassigned", "Unassigned"],
     ["undated", "Unscheduled"],
@@ -947,12 +983,16 @@ function drawTasks() {
     };
     bar.append(wrap);
   };
-  bar.append(
-    button(filters.expanded ? "Hide filters ▴" : "Filters ▾", () => {
+  const toggle = button(
+    "Filters",
+    () => {
       filters.expanded = !filters.expanded;
       renderTasks();
-    }),
+    },
+    "disclosure-button",
   );
+  toggle.setAttribute("aria-expanded", String(!!filters.expanded));
+  bar.append(toggle);
   choose("Sort by", "sort", [
     ["smart", state.page === "focus" ? "Focus score" : "View order"],
     ["priority", "Priority"],
@@ -1100,7 +1140,8 @@ function drawTasks() {
     el(
       "p",
       "muted",
-      tasks.length + " tasks · checklist items stay inside their lists",
+      plural(tasks.length, "task") +
+        " · checklist items stay inside their lists",
     ),
   );
   if (!tasks.length) {
@@ -1142,10 +1183,15 @@ function recordHistory(record) {
         ? "unavailable"
         : (state.people || []).find((p) => p.id === id)?.name ||
           (id === state.actor.user_id ? state.actor.name : "Former member");
+  // The year only when it is not this year keeps the line short enough
+  // for narrow cards.
   const stamp = (seconds) =>
     seconds
       ? new Date(seconds * 1000).toLocaleString([], {
-          year: "numeric",
+          year:
+            new Date(seconds * 1000).getFullYear() === new Date().getFullYear()
+              ? undefined
+              : "numeric",
           month: "short",
           day: "numeric",
           hour: "numeric",
@@ -1157,6 +1203,19 @@ function recordHistory(record) {
 }
 function historyNode(record) {
   return el("p", "record-history", recordHistory(record));
+}
+// One line for rows in a list: who added it, and who changed it later only
+// when that happened after the item was added.
+function compactHistoryNode(record) {
+  const [created, updated] = recordHistory(record).split("\n"),
+    d = record.data,
+    added = d.created_at || 0,
+    changed = d.last_activity_at || d.updated_at || added;
+  return el(
+    "p",
+    "record-history",
+    changed - added < 60 ? created : created + " · " + updated,
+  );
 }
 function taskCard(t) {
   const b = button(
@@ -1170,39 +1229,58 @@ function taskCard(t) {
   b.setAttribute("aria-label", "Open task: " + t.data.title);
   b.dataset.taskId = t.id;
   b.append(el("span", "task-status " + t.data.status));
-  const content = el("div", "task-main");
-  content.append(typeBadges(t));
+  const content = el("div", "task-main"),
+    today = FieldPlanning.localDay(),
+    overdue = t.data.due && t.data.status !== "done" && t.data.due < today;
   content.append(el("div", "task-title", t.data.title));
+  // Title first, then one line of facts; the category badge leads that line.
   const meta = el("div", "task-meta");
-  for (const text of [
-    projectName(t.data.project_id),
-    ["Urgent", "High", "Normal", "Low"][(t.data.priority || 3) - 1],
-    t.data.due ? "Due " + t.data.due : "",
-    t.data.planned_for ? "Planned " + t.data.planned_for : "",
-    t.data.estimate_minutes ? t.data.estimate_minutes + " min" : "",
-    t.data.blocked ? "Blocked" : "",
-    t.data.pinned ? "Pinned" : "",
-    t.data.assignee ? "Assigned to " + userName(t.data.assignee) : "",
-    t.data.claimant ? userName(t.data.claimant) + " is working" : "",
+  meta.append(typeBadges(t, { kind: recordTypeLabel(t) !== "Task" }));
+  for (const [text, cls] of [
+    [projectName(t.data.project_id)],
+    [
+      (t.data.priority || 3) === 3
+        ? ""
+        : ["Urgent", "High", "Normal", "Low"][(t.data.priority || 3) - 1],
+      (t.data.priority || 3) <= 2 ? "task-priority" : "",
+    ],
+    [
+      t.data.due
+        ? (overdue ? "Overdue · " : "Due ") + shortDate(t.data.due)
+        : "",
+      overdue ? "task-overdue" : "",
+    ],
+    [t.data.planned_for ? "Planned " + shortDate(t.data.planned_for) : ""],
+    [t.data.estimate_minutes ? t.data.estimate_minutes + " min" : ""],
+    [t.data.blocked ? "Blocked" : "", "task-blocked"],
+    [t.data.pinned ? "Pinned" : ""],
+    [
+      t.data.assignee && state.page !== "assignments"
+        ? "Assigned to " + userName(t.data.assignee)
+        : "",
+    ],
+    [
+      t.data.claimant ? userName(t.data.claimant) + " is working" : "",
+      "task-working",
+    ],
   ])
-    if (text) meta.append(el("span", "", text));
-  content.append(meta, historyNode(t));
+    if (text) meta.append(el("span", cls || "", text));
+  // Only the latest change; the task's panel and History keep the rest.
+  const history = recordHistory(t).split("\n").filter(Boolean);
+  content.append(meta, el("p", "record-history", history.at(-1) || ""));
   b.append(content);
-  if (state.page === "focus")
-    b.append(
-      el(
-        "span",
-        "score",
-        String(
-          FieldPlanning.rankTask(
-            t,
-            FieldPlanning.localDay(),
-            Date.now() / 1000,
-            state.actor.user_id,
-          ).score,
-        ),
-      ),
-    );
+  if (state.page === "focus") {
+    const score = FieldPlanning.rankTask(
+      t,
+      FieldPlanning.localDay(),
+      Date.now() / 1000,
+      state.actor.user_id,
+    ).score;
+    const badge = el("span", "score");
+    badge.append(el("small", "", "Score"), el("strong", "", String(score)));
+    badge.title = "Focus score: priority, due date, planned day and effort";
+    b.append(badge);
+  }
   return b;
 }
 async function sendCommand(command) {

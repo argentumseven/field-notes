@@ -97,7 +97,7 @@ test("task filters, grocery store subviews, later notes and irregular event cont
       await page.locator(".task-title").filter({ hasText: "Bananas" }).count(),
       0,
     );
-    await page.getByRole("button", { name: "Filters ▾", exact: true }).click();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
     await page.getByLabel("Category", { exact: true }).selectOption("food");
     assert.match(await page.locator("#task-view").innerText(), /Cook dinner/);
     assert.doesNotMatch(

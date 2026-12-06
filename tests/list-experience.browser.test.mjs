@@ -208,7 +208,7 @@ test("unchecked groceries have individual deletion with confirmation, safe retry
       .getByRole("heading", { name: "Delete Bananas?", exact: true })
       .waitFor();
     assert.equal(
-      await page.getByRole("textbox").count(),
+      await page.locator("#dialog").getByRole("textbox").count(),
       0,
       "phone-style confirmation needs no uppercase phrase",
     );

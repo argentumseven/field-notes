@@ -163,7 +163,7 @@ test("household aliases stay intact and rolling-list reuse preserves changed ite
       .getByRole("button", { name: "Refresh now", exact: true })
       .click();
     await page.getByRole("button", { name: "Tasks", exact: true }).click();
-    await page.getByRole("button", { name: "Filters ▾", exact: true }).click();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
     await page.getByLabel("Category", { exact: true }).selectOption("home");
     assert.match(await page.locator("#task-view").innerText(), /Repair shelf/);
     assert.match(await page.locator("#task-view").innerText(), /Paint gate/);

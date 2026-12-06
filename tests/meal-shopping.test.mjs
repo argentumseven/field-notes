@@ -9,6 +9,7 @@ const ctx = {
   localStorage: {
     getItem: (k) => storage.get(k) ?? null,
     setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
   },
 };
 ctx.window = ctx;
@@ -198,4 +199,65 @@ test("added grocery items carry the name, merged quantity and the reason", () =>
   // A list without quantity or notes fields gets only what it can show.
   const bare = { id: "g2", data: { title: "Quick", template: "groceries", fields: ["store"] } };
   assert.deepEqual(plain(meals.itemData(item, bare, today)), { title: "Limes", project_id: "g2" });
+});
+
+test("Add targets a chosen Groceries-type list, never one picked by title", () => {
+  const list = (id, title, template = "groceries") => ({
+    id,
+    kind: "list",
+    data: { title, template },
+  });
+  const home = list("l-home", "Groceries"),
+    market = list("l-market", "Farmers market"),
+    errands = list("l-errands", "Groceries", "general");
+  // A general list named "Groceries" is not a grocery list.
+  assert.equal(meals.target([errands]).list, null);
+  assert.deepEqual(plain(meals.target([errands]).lists), []);
+  // One grocery list is used without asking, whatever it is called.
+  assert.equal(meals.target([errands, market], "").list.id, "l-market");
+  // Several lists and no choice: the person chooses first.
+  const several = meals.target([home, market, errands], "");
+  assert.equal(several.list, null);
+  assert.deepEqual(
+    several.lists.map((l) => l.id),
+    ["l-market", "l-home"],
+  );
+  // A remembered choice wins while it still exists.
+  assert.equal(meals.target([home, market], "l-home").list.id, "l-home");
+  assert.equal(meals.target([home, market], "l-home").chosen, true);
+  // Deleted or retyped: reported as lost, and nothing is guessed among several.
+  const gone = meals.target([home, market], "l-deleted");
+  assert.equal(gone.list, null);
+  assert.equal(gone.lost, true);
+  const retyped = meals.target([market, { ...home, data: { ...home.data, template: "general" } }], "l-home");
+  assert.equal(retyped.lost, true);
+  assert.equal(retyped.list.id, "l-market", "the only remaining grocery list");
+  // The choice is per browser and can be cleared.
+  meals.rememberTarget("l-market");
+  assert.equal(meals.rememberedTarget(), "l-market");
+  assert.equal(meals.target([home, market]).list.id, "l-market");
+  meals.rememberTarget("");
+  assert.equal(meals.rememberedTarget(), "");
+});
+
+test("grocery quick add guesses an aisle from whole words only", () => {
+  const cases = [
+    ["Red onions", "Produce"],
+    ["2 cups red lentils", "Pantry"],
+    ["Frozen peas", "Frozen"],
+    ["Greek yogurt", "Dairy & eggs"],
+    ["Corn tortillas", "Bakery"],
+    ["White fish fillets", "Meat & seafood"],
+    ["Dish soap", "Cleaning & household"],
+    ["Saltines", ""],
+    ["Batteries", ""],
+  ];
+  for (const [name, aisle] of cases)
+    assert.equal(meals.aisleFor(meals.parse(name).name), aisle, name);
+  // The guess is always one of the grocery category choices.
+  const choices = new Set(["Produce", "Dairy & eggs", "Meat & seafood", "Bakery", "Pantry", "Frozen", "Drinks", "Snacks", "Cleaning & household", "Personal care", "Pet supplies", "Other"]);
+  for (const [name] of cases) {
+    const aisle = meals.aisleFor(name);
+    assert(!aisle || choices.has(aisle), name + " → " + aisle);
+  }
 });
