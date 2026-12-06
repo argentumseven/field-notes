@@ -1,0 +1,10 @@
+{
+  "version": "0.12.1",
+  "version_code": 32,
+  "architecture": "arm64-v8a",
+  "signing": "release",
+  "sha256": "aa2421aaa5605d9df67309460c32c6cfc91431c6e956f4a3e7a59b9cc162e2b2",
+  "signer_sha256": "7ec150432a3be92c0f41693c5afd5231dafd9a16bb14cdb69119b6c73eca7c29",
+  "source_commit": "e4bbd55731b38123089e22288bb0988d9f49ec2b",
+  "source_dirty": false
+}
