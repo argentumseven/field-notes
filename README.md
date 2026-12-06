@@ -2,7 +2,8 @@
 
 [**Download latest Android APK (ARM64)**](https://github.com/argentumseven/field-notes/releases/latest/download/field-notes.apk) · [Release notes and checksums](https://github.com/argentumseven/field-notes/releases/latest)
 
-[**Download the 0.11.11 Linux server bundle (x86_64)**](https://raw.githubusercontent.com/argentumseven/field-notes/4d734b2f30678dd8938cbd9d0af76a4c3a8e998a/server-downloads/field-notes-0.11.11-linux-x86_64.tar.gz) · [SHA-256](https://raw.githubusercontent.com/argentumseven/field-notes/4d734b2f30678dd8938cbd9d0af76a4c3a8e998a/server-downloads/field-notes-0.11.11-linux-x86_64.tar.gz.sha256) · [Upgrade an existing server](docs/UPDATES.md#upgrade-the-linux-server-while-keeping-identities)
+**Linux server:** no prebuilt 0.12 bundle is published yet. [Install or build](#install-or-build)
+builds it on your Debian/Ubuntu host from this repository · [Upgrade an existing server](docs/UPDATES.md#upgrade-the-linux-server-while-keeping-identities)
 
 Standard server installs and GitHub downloads use the same public signing certificate
 and the exact same APK. Existing custom-signed phones retain their original signer.
