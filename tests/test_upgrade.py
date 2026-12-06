@@ -205,6 +205,14 @@ class Upgrade(unittest.TestCase):
     self.assertFalse(any(args[:2] in (['/usr/bin/systemctl','stop'],['/usr/bin/systemctl','start']) for args,kw in self.host.calls))
     self.assertFalse(list(self.host.path(self.host.record['config']).glob('upgrade-*')))
     self.assertEqual(self.host.path(self.host.record['config']+'/installation.json').read_bytes(),original)
+ def test_same_or_older_source_refuses_before_building_so_installed_image_tags_stay(self):
+  # A same-version image build retags field-notes-*:<version> away from the pinned runtime IDs.
+  release=self.folder/'release.json'
+  for version in ('0.3.0','0.2.9'):
+   value=json.loads(release.read_text());value['version']=version;release.write_text(json.dumps(value))
+   with self.assertRaisesRegex(ValueError,r'same-version replacements are refused \(installed 0\.3\.0, source '+version.replace('.',r'\.')+r'\)\. Nothing was built'):
+    upgrade.build_from_source(self.host,self.host.record,self.folder,lambda *a,**k:self.fail('must not build'),engine=self.engine)
+  self.assertFalse(self.engine.calls);self.assertFalse(self.engine.image_checks)
  def test_missing_images_refuse_before_source_build_or_signing_key_changes(self):
   self.engine.missing_images.update(self.host.record['docker']['settings']['images'].values())
   with self.assertRaisesRegex(ValueError,'Normal upgrade requires both pinned rollback images'):

@@ -63,6 +63,14 @@ cannot make that previous runtime available.
 
 Normal upgrades now check for both old image IDs before building and immediately
 before stopping services. A missing pin stops that path with recovery guidance.
+
+One way pins went missing: building a bundle whose version equals the installed
+one. The image build tags `field-notes-app:<version>` and
+`field-notes-gateway:<version>`, which moves those tags off the installed
+runtime's images. Since 0.12.1 a source upgrade compares versions before it
+builds, and the container build refuses to retag an image an existing container
+was created from. Until a newer release is published, wait rather than
+rebuilding the installed version.
 Explicit recovery uses only the verified replacement image for its encrypted
 backup, with automatic Docker pulls disabled. A failure records its step and
 rollback status in a root-private `failure.json`; restored files are not reported

@@ -20,6 +20,15 @@ def public_signer_replacement(installed,release,requested):
  if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin) or pin==requested:raise ValueError('A distinct pinned public Android signing certificate is required')
  return dict(from_signer=requested,to_signer=pin,notice='Phones using the retired public APK need a fresh installation and enrollment after syncing pending edits; compatibility-signed phones retain their identities')
 
+INSTALLED_VERSIONS=('0.3.0','0.3.1','0.3.2','0.3.3','0.3.4','0.3.5','0.3.6','0.3.7','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.8.1','0.9.0','0.9.1','0.10.0','0.11.0','0.11.1','0.11.2','0.11.3','0.11.4','0.11.5','0.11.6','0.11.7','0.11.8','0.11.9','0.11.10','0.11.11','0.12.0','0.12.1')
+
+def release_version(value):
+ if not re.fullmatch(r'\d+\.\d+\.\d+',value):raise ValueError('Invalid release version')
+ return tuple(map(int,value.split('.')))
+
+def require_newer(current,target,recover=False,detail=''):
+ if current not in INSTALLED_VERSIONS or release_version(target)<release_version(current) or (release_version(target)==release_version(current) and not recover):raise ValueError('Only a newer compatible container release may be applied; downgrades and same-version replacements are refused'+detail)
+
 def require_rollback_images(engine,settings):
  """A normal upgrade must be able to back up and restart the old runtime."""
  try:engine.verify_images(settings)
@@ -51,9 +60,12 @@ def resume_previous_runtime(host,engine,settings):
 
 def build_from_source(host,record,root=HERE.parent,runner=subprocess.run,recover=False,engine=None,replace_public_signer=None):
  if record is None or record['phase'] not in (('installed','installing') if recover else ('installed',)) or record['runtime']!='containers':raise ValueError('Complete the retained installation check before upgrading')
+ release=json.loads((root/'release.json').read_text());current=record['docker']['tags']['app'].split(':')[1]
+ # Check before building: the image build retags field-notes-*:<version>, and a
+ # same-version build would move those tags off the installed runtime's pinned IDs.
+ require_newer(current,release['version'],recover,f" (installed {current}, source {release['version']}). Nothing was built and the installed images keep their tags; pull a newer release first")
  if not recover:require_rollback_images(engine or Engine(runner=host.runner),record['docker']['settings'])
  installed_folder=host.path(record['prefix']+'/downloads');installed=verify_android(installed_folder)
- release=json.loads((root/'release.json').read_text())
  env=os.environ.copy();env.setdefault('FIELD_NOTES_TOOLS',str(pathlib.Path(pwd.getpwuid(os.geteuid()).pw_dir)/'.cache/field-notes'))
  env.pop('FIELD_NOTES_ANDROID_APK',None);env.pop('FIELD_NOTES_ANDROID_DOWNLOADS',None)
  replacement=None
@@ -87,10 +99,7 @@ def wrapper(config):
 def bundle_info(folder,current,recover=False):
  folder=pathlib.Path(folder).resolve();release=json.loads((folder/'release.json').read_text())
  if release['schema']!=2 or release['protocol']!=1:raise ValueError('This upgrader supports only compatible schema 2/protocol 1; use a separately reviewed migration')
- def version(value):
-  if not re.fullmatch(r'\d+\.\d+\.\d+',value):raise ValueError('Invalid release version')
-  return tuple(map(int,value.split('.')))
- if current not in ('0.3.0','0.3.1','0.3.2','0.3.3','0.3.4','0.3.5','0.3.6','0.3.7','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.8.1','0.9.0','0.9.1','0.10.0','0.11.0','0.11.1','0.11.2','0.11.3','0.11.4','0.11.5','0.11.6','0.11.7','0.11.8','0.11.9','0.11.10','0.11.11','0.12.0','0.12.1') or version(release['version'])<version(current) or (version(release['version'])==version(current) and not recover):raise ValueError('Only a newer compatible container release may be applied; downgrades and same-version replacements are refused')
+ require_newer(current,release['version'],recover)
  info=verify_android(folder/'downloads',release['version'])
  if info['version_code']!=release['android_version_code']:raise ValueError('APK version code differs from release')
  index=json.loads((folder/'images.json').read_text())

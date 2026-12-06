@@ -10,6 +10,17 @@ export BUILDX_CONFIG="${BUILDX_CONFIG:-$FIELD_NOTES_TOOLS/docker-buildx}"
 mkdir -p "$BUILDX_CONFIG"
 version=$(python3 -c 'import json; print(json.load(open("release.json"))["version"])')
 arch=$(uname -m)
+# An installed runtime pins image IDs. Moving a version tag off an image that a
+# container was created from leaves that ID unnamed, and Docker may then drop it,
+# so a same-version rebuild on a live server would remove its rollback images.
+in_use=$("${docker_local[@]}" container ls --all --quiet --no-trunc | xargs -r "${docker_local[@]}" container inspect --format '{{.Image}}' | sort -u)
+for role in app gateway; do
+  existing=$("${docker_local[@]}" image ls --quiet --no-trunc "field-notes-$role:$version" | sort -u)
+  if [[ -n $existing && -n $in_use ]] && grep -qxFf <(printf '%s\n' "$existing") <<<"$in_use"; then
+    echo "field-notes-$role:$version belongs to an existing container, such as an installed runtime. Nothing was built; use a newer release.json version." >&2
+    exit 1
+  fi
+done
 cargo build --locked --release -j "${FIELD_NOTES_JOBS:-4}"
 mkdir -p dist/containers
 stage=$(mktemp -d dist/containers/.build.XXXXXX)

@@ -18,6 +18,25 @@ Not released:
 - Python passed 129 of 141. The other 12 refuse to run as root here and fail
   the same way without the bump.
 
+**Live-server incident (2026-12-06) and fix.** On the operator's server, an
+`--apply --build-from-source` run from a checkout still at 0.12.0 rebuilt
+`field-notes-app:0.12.0` and `field-notes-gateway:0.12.0` from new source before
+the upgrader refused the same version. That moved both tags off the image IDs
+the installed runtime pins. Docker then reported those IDs missing, and the next
+normal upgrade stopped at the rollback-image check. The running service, data
+and pairing were not changed.
+- The upgrader now compares the source `release.json` with the installed
+  version before building. A same or older version stops with nothing built
+  (`--recover-runtime` keeps its guarded same-version path).
+- `scripts/build/containers.sh` refuses to build when `field-notes-<role>:<version>`
+  already names an image that an existing container was created from.
+- Python upgrade tests passed 30 of 30, including a new test that no build
+  starts for a same or older source. The container guard was exercised with a
+  stubbed Docker CLI: refused for an in-use app or gateway tag, allowed for an
+  unused tag, a missing tag and no containers. Not yet run against real Docker.
+- Repair on that server is the recovery upgrade to 0.12.1 described in
+  [RUNTIME-RECOVERY.md](RUNTIME-RECOVERY.md), once the 0.12.1 APK is published.
+
 What changed:
 - **Meals add to a chosen Groceries-type list.**
   - The target is found by list type, never by the title "Groceries".
