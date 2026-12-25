@@ -1,0 +1,10 @@
+{
+  "version": "0.13.0",
+  "version_code": 33,
+  "architecture": "arm64-v8a",
+  "signing": "release",
+  "sha256": "8f99d47c69975c4f939d62efefa10acf0f4b32f9e6c1bc837c6a1867797df84f",
+  "signer_sha256": "7ec150432a3be92c0f41693c5afd5231dafd9a16bb14cdb69119b6c73eca7c29",
+  "source_commit": "4fb4a73945ee0717a65fb6a48ff9e95d5f62e252",
+  "source_dirty": false
+}
