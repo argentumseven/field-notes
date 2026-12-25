@@ -47,6 +47,7 @@ class ApkUpdates(private val app:FieldNotesApplication) {
         var reply=app.model.softwareUpdate(path,if(path=="/api/device/update")obj("installed_signer_sha256" to ApkUpdateVerifier.installedSigner(app.packageManager,app.packageName).j()) else null)
         if(path=="/api/device/update"&&reply.status==405)reply=app.model.softwareUpdate(path)
         same(b)
+        if(reply.status>=500||reply.status==429)throw ApiError(reply.status,"The server is busy. The next check retries.")
         check(reply.status==200){when(reply.status){404->"This server has no update endpoint. Update the paired server; core notes remain available.";409->"The server changed its APK. Check updates again; nothing was installed.";401,403->"Sign in to the paired server again. Pairing and queued edits are kept.";else->"Update request failed (${reply.status}). Complete chunks are retained for retry."}}
         return reply
     }
@@ -54,6 +55,9 @@ class ApkUpdates(private val app:FieldNotesApplication) {
         state.update{it.copy(problem=true,message=message,progress=null)}
         if(app.deliveryError.value==null||app.deliveryError.value?.startsWith("App update: ")==true)app.deliveryError.value="App update: $message"
     }
+    /** Home did not answer. The next scheduled check retries, so a verified update
+     * stays ready and nobody is alerted. */
+    private fun later() {state.update{it.copy(problem=false,progress=null,message="Home did not answer. Field Notes checks again later; your saved work and any prepared update are kept.")}}
     private fun healthy() {if(app.deliveryError.value?.startsWith("App update: ")==true)app.deliveryError.value=null}
     private fun ready(target:UpdateOffer) {
         healthy();state.update{it.copy(ready=true,available=true,problem=false,progress=null,message="Verified update ${target.version} is ready. Android asks before installing; pairing and queued edits stay in place.")}
@@ -96,6 +100,7 @@ class ApkUpdates(private val app:FieldNotesApplication) {
                 else if(!available&&app.model.state.value.cache.compatibility?.blocked==true)failure("The server requires a newer app but offers an older APK. Its administrator must install a compatible client bundle; your edits are retained.")
             }catch(e:Exception) {
                 if(e is CancellationException&&e !is TimeoutCancellationException){state.update{it.copy(message="Update preparation paused. Complete chunks and planner data are kept.")};throw e}
+                if(isMomentary(e)){later();return@launch}
                 offer=null;bound=null;state.update{it.copy(available=false,ready=false)};failure(e.message ?: "Update check failed. Cached work is kept; use Check for updates to retry.")
             }finally{state.update{it.copy(busy=false)}}
         }
@@ -108,7 +113,9 @@ class ApkUpdates(private val app:FieldNotesApplication) {
             same(b);ready(target)
         }catch(e:Exception) {
             if(e is CancellationException&&e !is TimeoutCancellationException){if(userCanceled)transfer.cancelPartial();state.update{it.copy(ready=false,progress=null,message=if(userCanceled)"Download canceled. Pairing and saved work are kept." else "Update preparation interrupted. Complete chunks will resume on retry.")};throw e}
-            checkedAt=null;state.update{it.copy(ready=false)};failure(e.message ?: "Download failed. Complete chunks are retained for retry.")
+            checkedAt=null;state.update{it.copy(ready=false)}
+            if(isMomentary(e)){later();return}
+            failure(e.message ?: "Download failed. Complete chunks are retained for retry.")
         }finally{state.update{it.copy(busy=false)}}
     }
     fun download() {
@@ -123,7 +130,7 @@ class ApkUpdates(private val app:FieldNotesApplication) {
         if(!current.ready||current.needsLogin||current.connectionPaused||current.cache.token==null)return
         val pending=checkForUpdate(automatic=true) ?: return
         try {withTimeout(8*60_000L){pending.join()}}
-        catch(e:TimeoutCancellationException){if(job===pending&&automaticJob)pending.cancel();failure("Background update preparation timed out. Complete chunks and planner data are kept; check updates to resume.")}
+        catch(e:TimeoutCancellationException){if(job===pending&&automaticJob)pending.cancel();later()}
         catch(e:CancellationException){if(job===pending&&automaticJob)pending.cancel();throw e}
     }
     fun cancel(){if(job?.isActive==true){userCanceled=true;job?.cancel()}else state.update{it.copy(message="No update request is running. The current app and data are kept.")}}

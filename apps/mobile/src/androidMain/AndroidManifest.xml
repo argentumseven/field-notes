@@ -45,6 +45,7 @@
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/week_calendar_widget"/>
   </receiver>
   <receiver android:name=".WidgetRefreshReceiver" android:exported="false"/>
+  <receiver android:name=".UpdateWatchReceiver" android:exported="false"/>
   <receiver android:name=".AlarmVolumeRecoveryReceiver" android:exported="false"/>
   <receiver android:name=".DeliveryIssueReceiver" android:exported="false"/>
   <receiver android:name=".AlertReceiver" android:exported="false">

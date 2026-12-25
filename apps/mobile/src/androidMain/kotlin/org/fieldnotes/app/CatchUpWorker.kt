@@ -9,18 +9,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Recovery fallback; timely cached reminders use AlarmManager, while the
- * user-visible service receives live changes without Google push. */
+/** Scheduled catch-up. It does the checking in periodic mode; in live mode it is
+ * a second watchdog that notices a lost alarm or a stopped service. */
 class CatchUpWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
     override suspend fun doWork():Result {
         val app=applicationContext as FieldNotesApplication
         app.initialized.await()
         val state=app.model.state.value
         if(!state.ready)return Result.retry()
-        val prefs=state.cache.preferences
-        if(!state.connectionPaused&&(prefs.backgroundSync||prefs.liveUpdates))app.model.poll()
+        UpdateWatch.tend(app,scheduledWork=true)
         if(!LocalAlarms.reconcileSafely(applicationContext,true))return Result.retry()
-        if(app.model.state.value.online||app.model.state.value.cache.compatibility?.blocked==true)try{app.updates.prepareBackground()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){app.deliveryError.value="App update preparation needs a retry. Open App updates; saved work is retained."}
+        if(app.model.state.value.online||app.model.state.value.cache.compatibility?.blocked==true)try{app.updates.prepareBackground()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* The next run retries; App updates shows its own state. */}
         // Wait for the launcher publication; a cached process can be frozen as soon as work returns.
         kotlinx.coroutines.withTimeoutOrNull(10_000){WidgetSync.renderAll(applicationContext).join()}
         return Result.success()

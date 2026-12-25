@@ -33,16 +33,17 @@ class WidgetRefreshTest {
     }
 
     @Test fun tappedWidgetShowsSyncingThenTheActualResult() {
+        val zone=kotlinx.datetime.TimeZone.UTC
         val state=WorkspaceState(cache=seed(),ready=true,online=true)
         val running=WidgetRefreshStatus(requestedAt=2_000)
         assertEquals("Syncing with home…",widgetSyncLabel(state,2_005,running))
         // A request that never finished stops claiming progress after a minute.
         assertFalse(running.running(2_000+WIDGET_REFRESH_RUNNING_SECONDS+1))
         val ok=WidgetRefreshStatus(requestedAt=2_000,finishedAt=2_004,outcome="ok")
-        assertContains(widgetSyncLabel(state.copy(cache=state.cache.copy(lastSyncedAt=2_004)),2_010,ok),"Synced just now")
+        assertContains(widgetSyncLabel(state.copy(cache=state.cache.copy(lastSyncedAt=2_004)),2_010,ok,false,zone),"Synced 12:33 AM")
         val offline=WidgetRefreshStatus(requestedAt=2_000,finishedAt=2_030,outcome="offline")
-        val label=widgetSyncLabel(state.copy(online=false),2_040,offline)
-        assertContains(label,"Couldn’t reach home");assertContains(label,"17m ago");assertContains(label,"tap to retry")
+        val label=widgetSyncLabel(state.copy(online=false),2_040,offline,false,zone)
+        assertContains(label,"Couldn’t reach home");assertContains(label,"showing 12:16 AM copy");assertContains(label,"tap to retry")
         // Results fade back to the ordinary freshness label.
         assertEquals(widgetSyncLabel(state,9_000),widgetSyncLabel(state,9_000,ok))
         // Pause and recovery always win over a stale refresh result.
@@ -55,18 +56,6 @@ class WidgetRefreshTest {
             val label=widgetSyncLabel(state,2_010,WidgetRefreshStatus(2_000,2_005,outcome))
             assertFalse(label.contains("secret"),label)
         }
-    }
-
-    @Test fun backgroundPollingSlowsDownWhileIdleOrScreenOffAndBacksOffOffline() {
-        assertEquals(LivePollPlan.SCREEN_ON_ACTIVE_MILLIS,LivePollPlan.nextDelayMillis(true,true,0,0))
-        assertEquals(LivePollPlan.SCREEN_ON_IDLE_MILLIS,LivePollPlan.nextDelayMillis(true,true,8,0))
-        assertEquals(LivePollPlan.SCREEN_OFF_ACTIVE_MILLIS,LivePollPlan.nextDelayMillis(false,true,0,0))
-        assertEquals(LivePollPlan.SCREEN_OFF_IDLE_MILLIS,LivePollPlan.nextDelayMillis(false,true,4,0))
-        assertEquals(30_000,LivePollPlan.nextDelayMillis(true,false,0,1))
-        assertEquals(LivePollPlan.OFFLINE_SCREEN_ON_MAX_MILLIS,LivePollPlan.nextDelayMillis(true,false,0,50))
-        assertEquals(LivePollPlan.OFFLINE_SCREEN_OFF_MAX_MILLIS,LivePollPlan.nextDelayMillis(false,false,0,50))
-        // Screen-off idle polling is at most twelve checks an hour instead of 240.
-        assertTrue(3_600_000/LivePollPlan.nextDelayMillis(false,true,100,0)<=12)
     }
 
     @Test fun unlockCatchUpOnlyRunsInPeriodicModeWhenTheCopyIsOld() {

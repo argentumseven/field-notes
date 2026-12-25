@@ -20,11 +20,11 @@ internal object NativeBridge {
 class AndroidTransport : Transport {
     private val gate = Mutex()
     private val generation=AtomicLong(0)
-    private inline fun <T> native(block:()->T):T=try{block()}catch(e:LinkageError){throw IllegalStateException("Private transport could not load. Your saved data is kept; use Android app settings for recovery.",e)}
+    private inline fun <T> native(block:()->T):T=try{block()}catch(e:LinkageError){throw ConnectionFaultException("Private transport could not load. Your saved data is kept; use Android app settings for recovery.",e)}
     private var peerKey: String? = null
     private fun decode(bytes: ByteArray): JsonObject {
         val json = WireJson.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
-        if ("error" in json) throw IllegalStateException(json.text("error"))
+        if ("error" in json) throw if (json["trust"] == JsonPrimitive(true)) ConnectionFaultException(json.text("error")) else IllegalStateException(json.text("error"))
         return json
     }
     override suspend fun keys(): JsonObject = withContext(Dispatchers.IO) { native { decode(NativeBridge.keys()) } }

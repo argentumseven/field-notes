@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// TrustError reports a server identity that failed verification. Waiting and
+// retrying cannot fix it, unlike an unreachable server.
+type TrustError struct{ message string }
+
+func (e *TrustError) Error() string { return e.message }
+
 // Return bounded, actionable messages; never echo a response, request or token.
 func connectionFailure(err error, tunnel bool) error {
 	var host x509.HostnameError
@@ -18,19 +24,19 @@ func connectionFailure(err error, tunnel bool) error {
 	var record tls.RecordHeaderError
 	switch {
 	case errors.As(err, &host):
-		return errors.New("TLS address mismatch. The server certificate does not cover the private API address. The administrator must renew its certificate; verification was not bypassed.")
+		return &TrustError{"TLS address mismatch. The server certificate does not cover the private API address. The administrator must renew its certificate; verification was not bypassed."}
 	case errors.As(err, &authority):
-		return errors.New("TLS authority mismatch. The server certificate is not trusted by this invitation. Ask the administrator to check its CA and issue a fresh invitation; keep the phone keys.")
+		return &TrustError{"TLS authority mismatch. The server certificate is not trusted by this invitation. Ask the administrator to check its CA and issue a fresh invitation; keep the phone keys."}
 	case errors.As(err, &invalid):
 		if invalid.Reason == x509.Expired {
 			if invalid.Cert != nil && time.Now().Before(invalid.Cert.NotBefore) {
-				return errors.New("TLS certificate is not valid yet. Check the phone and server clocks.")
+				return &TrustError{"TLS certificate is not valid yet. Check the phone and server clocks."}
 			}
-			return errors.New("TLS certificate has expired, or the phone clock is ahead. Check both clocks; the administrator can renew the server certificate without resetting pairing.")
+			return &TrustError{"TLS certificate has expired, or the phone clock is ahead. Check both clocks; the administrator can renew the server certificate without resetting pairing."}
 		}
-		return errors.New("TLS certificate validation failed. The administrator must check the certificate chain; verification was not bypassed.")
+		return &TrustError{"TLS certificate validation failed. The administrator must check the certificate chain; verification was not bypassed."}
 	case errors.As(err, &record):
-		return errors.New("The server did not answer with TLS. Check the configured HTTPS API port; plaintext enrollment is not allowed.")
+		return &TrustError{"The server did not answer with TLS. Check the configured HTTPS API port; plaintext enrollment is not allowed."}
 	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
 		return errors.New("Android denied network access. Check Field Notes' Network permission in this profile and its VPN policy; management access is not required.")
 	}

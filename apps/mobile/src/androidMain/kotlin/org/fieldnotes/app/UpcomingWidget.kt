@@ -22,7 +22,7 @@ class UpcomingWidget : AppWidgetProvider() {
         val pending=goAsync();val app=context.applicationContext as FieldNotesApplication
         app.scope.launch(Dispatchers.IO){
             try{
-                // Launcher updates render from the encrypted cache only; they never start network work.
+                // Launcher updates render from the encrypted cache; they start no network work themselves.
                 if(withTimeoutOrNull(8_000){app.initialized.await();true}==true){WidgetVisibility.transition(context);refresh(context)}
                 else app.initialized.invokeOnCompletion{app.scope.launch(Dispatchers.IO){runCatching{refresh(context)}}}
             }finally{pending.finish()}
@@ -64,7 +64,7 @@ class UpcomingWidget : AppWidgetProvider() {
                 val content=agenda.joinToString("\n\n") { item->
                     val time=Instant.fromEpochSeconds(item.at).toLocalDateTime(zone)
                     val day=if(time.date==today)"Today" else "${time.monthNumber}/${time.dayOfMonth}"
-                    val label=if(item.label=="Event"||item.label=="Now")"$day ${time.hour.toString().padStart(2,'0')}:${time.minute.toString().padStart(2,'0')}" else "$day · ${item.label}"
+                    val label=if(item.label=="Event"||item.label=="Now")"$day ${friendlyTime(time.time,android.text.format.DateFormat.is24HourFormat(context))}" else "$day · ${item.label}"
                     "$label  ${item.title.take(100)}"
                 }.ifBlank {
                     focusTasks(cache,today,now.epochSeconds).filter { it.first.record.data.text("due").isBlank() && it.first.record.data.text("planned_for").isBlank() }.take(rows).joinToString("\n\n") { "No date · ${it.first.record.data.text("title").take(100)}" }.ifBlank { "Nothing coming up in the next 7 days" }
@@ -128,8 +128,8 @@ class WidgetRefreshWorker(context:Context,params:WorkerParameters):CoroutineWork
         return Result.success()
     }
     companion object {
-        /** [automatic] is retained for source compatibility; widgets no longer
-         * start network work on their own. Background mode keeps them current. */
+        /** [automatic] is retained for source compatibility. [UpdateWatch] keeps
+         * widgets current; this worker only answers a tap. */
         @Suppress("UNUSED_PARAMETER")
         fun enqueue(context:Context,automatic:Boolean=false) {
             WorkManager.getInstance(context).enqueueUniqueWork("field-notes-widget-refresh",ExistingWorkPolicy.KEEP,

@@ -61,8 +61,9 @@ The widget renders the encrypted local cache and pending offline changes.
 App state changes repaint it automatically, including edits while offline,
 successful syncs, sign-out and pause changes. Refresh requests the paired private
 API through the existing tunnel. Local date/time/timezone broadcasts and a
-midnight alarm update the calendar without a server change; Android also has a
-30-minute widget refresh fallback. Android may delay background work and inexact
+midnight alarm update the calendar without a server change; the update watchdog
+redraws it after checks, and Android also has an hourly widget refresh fallback.
+[When checks run](LIVE-UPDATES.md#background-updates-and-widgets). Android may delay background work and inexact
 alarms under Doze; this does not promise instant updates from a suspended or
 ended user profile. No Google Calendar permission, Play services, FCM or public
 calendar account is used. Normal uninstall removes the provider, its alarms and

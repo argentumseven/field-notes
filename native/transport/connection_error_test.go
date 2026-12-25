@@ -35,5 +35,9 @@ func TestConnectionFailuresDistinguishTrustRoutingAndPermissionWithoutEchoingSec
 		if !strings.Contains(message, test.want) || strings.Contains(message, "secret-") {
 			t.Fatalf("Unsafe or incorrect category: %s", message)
 		}
+		var trust *TrustError
+		if errors.As(connectionFailure(wrapped, true), &trust) != strings.Contains(message, "TLS") {
+			t.Fatalf("Only verification failures need attention at once: %s", message)
+		}
 	}
 }

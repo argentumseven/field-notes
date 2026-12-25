@@ -57,6 +57,42 @@ class NativeStackTest {
             val reconnected=native.exchange("/api/snapshot",token,serverKey=peer)
             assertEquals(200,reconnected.status)
             assertTrue(WireJson.parseToJsonElement(reconnected.body).jsonObject.getValue("records").jsonArray.any{it.jsonObject.text("id")==task})
+            // The whole client over the real tunnel: a session left idle longer
+            // than WireGuard allows is reopened without a failed check.
+            check(File(gate,"armed").delete()) // The fixture holds /api/head while this exists.
+            val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)
+            try {
+                val paired=JsonObject(config+("private_key" to keys.getValue("private_key")))
+                val vault=object:Vault {
+                    var value=Cache(keys=keys,config=paired,token=token)
+                    override suspend fun load()=value
+                    override suspend fun save(cache:Cache){value=cache}
+                    override suspend fun clearImages(){}
+                }
+                val clock=longArrayOf(kotlinx.datetime.Clock.System.now().epochSeconds)
+                val model=Workspace(native,vault,{UUID.randomUUID().toString()},scope,{clock[0]});model.initialize()
+                model.poll();assertTrue(model.state.value.online,"First check: ${model.state.value.problem ?: model.state.value.error}");assertTrue(vault.value.snapshot!!.records.any{it.id==task})
+                clock[0]+=1_800;model.poll();assertTrue(model.state.value.online,"After sleep: ${model.state.value.problem ?: model.state.value.error}");assertNull(model.state.value.problem)
+                // A server identity that fails verification is a fault, not an
+                // outage, all the way through the native adapter.
+                native.configure(JsonObject(paired+("ca_pem" to UNRELATED_CA.j())))
+                val fault=runCatching{native.exchange("/api/head",token,serverKey=peer)}.exceptionOrNull()
+                assertIs<ConnectionFaultException>(fault);assertContains(fault.message!!,"TLS authority mismatch")
+            } finally {scope.cancel()}
         } finally {native.stop()}
     }
 }
+/** Public certificate of a throwaway test authority; its key was discarded. */
+private val UNRELATED_CA="""
+-----BEGIN CERTIFICATE-----
+MIIBozCCAUmgAwIBAgIUVJYGrmwV/badFY7EoxH0x9kOGyowCgYIKoZIzj0EAwIw
+JjEkMCIGA1UEAwwbU3ludGhldGljIHVucmVsYXRlZCB0ZXN0IENBMCAXDTI2MTIy
+NTA2MzAyOFoYDzIxMjYxMjAxMDYzMDI4WjAmMSQwIgYDVQQDDBtTeW50aGV0aWMg
+dW5yZWxhdGVkIHRlc3QgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARQkr5F
+ERjkL57Lenz7accV8yDGS9Xt2SZ+hXHr+pHr35HuxdyctgybhfQciKA7+tc+VNS5
+dCwd2S9GSiaggX1To1MwUTAdBgNVHQ4EFgQU9OY9nN3Vgut5d7/aJxTjsuNpN54w
+HwYDVR0jBBgwFoAU9OY9nN3Vgut5d7/aJxTjsuNpN54wDwYDVR0TAQH/BAUwAwEB
+/zAKBggqhkjOPQQDAgNIADBFAiBnCrNH6rZ6/jGgzzw+I493gLz7GpAzCA4iomCy
+7SI58wIhAJJ2CfbSGAdCZz7Afoa0JdOZpkZL2tcceqmBXTHP4Jry
+-----END CERTIFICATE-----
+""".trim()+"\n"

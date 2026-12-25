@@ -53,12 +53,22 @@ class PlannerRefinementsTest {
         assertFails { original.withBackgroundUpdateMode("invalid") }
     }
     @Test fun widgetStatusDistinguishesCachedOfflinePausedAndAutomaticUpdates() {
+        val zone=kotlinx.datetime.TimeZone.UTC
         val state=WorkspaceState(cache=Cache(lastSyncedAt=1000),online=true)
-        assertContains(widgetSyncLabel(state,1005),"Updated just now")
-        assertContains(widgetSyncLabel(state,1120),"2m ago")
-        assertContains(widgetSyncLabel(state.copy(online=false),1120),"offline")
+        // A clock time stays true for as long as the widget shows it.
+        assertEquals("Checked 12:16 AM · tap to sync",widgetSyncLabel(state,1005,false,zone))
+        assertEquals(widgetSyncLabel(state,1005,false,zone),widgetSyncLabel(state,1120,false,zone))
+        assertEquals("Checked 00:16 · tap to sync",widgetSyncLabel(state,1120,true,zone))
+        // One failed check is not worth a word; a copy that stays old is.
+        assertEquals(widgetSyncLabel(state,1120,false,zone),widgetSyncLabel(state.copy(online=false),1120,false,zone))
+        assertEquals("Last checked 12:16 AM · tap to retry",widgetSyncLabel(state.copy(online=false),1001+WIDGET_STALE_SECONDS,false,zone))
+        assertContains(widgetSyncLabel(state,1000+86_400*2,false,zone),"Jan 1, 12:16 AM")
+        // Finding nothing new also proves the copy is current; finding changes does not until they are saved.
+        assertContains(widgetSyncLabel(state.copy(contactAt=1300),1310,false,zone),"12:21 AM")
+        assertContains(widgetSyncLabel(state.copy(contactAt=1300,refreshPending=true),1310,false,zone),"12:16 AM")
         assertEquals("Paused · open app",widgetSyncLabel(state.copy(connectionPaused=true),1120))
-        assertContains(widgetSyncLabel(state.copy(cache=state.cache.copy(preferences=Preferences().withBackgroundUpdateMode("periodic"))),1120),"periodic")
+        // Manual mode is meant to be old, so its label never complains.
+        assertContains(widgetSyncLabel(state.copy(cache=state.cache.copy(preferences=Preferences().withBackgroundUpdateMode("manual"))),1001+WIDGET_STALE_SECONDS,false,zone),"Checked 12:16 AM")
     }
     @Test fun widgetBackgroundCatchupHonorsPauseManualModeAndRecentData() {
         val state=WorkspaceState(cache=Cache(token="session",lastSyncedAt=1000),ready=true)

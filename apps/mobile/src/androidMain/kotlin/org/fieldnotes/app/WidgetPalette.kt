@@ -14,7 +14,7 @@ internal fun widgetProblem(context:Context):Boolean {
     val recoveryCache=(context.applicationContext as FieldNotesApplication).model.state.value.cache
     if(recoveryCache.recoveryPending!=null||recoveryCache.recoveryNotice.isNotBlank())return true
     val app=context.applicationContext as FieldNotesApplication
-    return app.model.state.value.clockWarning!=null || app.model.state.value.problem!=null || app.deliveryError.value!=null || app.deliveryPersistenceError.value!=null || app.updates.state.value.problem
+    return app.model.state.value.clockWarning!=null || app.model.state.value.let{it.problem!=null&&!it.outage} || app.deliveryError.value!=null || app.deliveryPersistenceError.value!=null || app.updates.state.value.problem
 }
 /** Footer text shared by every widget: the live refresh state first, then a
  * short hint when an actual delivery issue needs the app. */
@@ -22,7 +22,7 @@ internal fun widgetFooterLabel(context:Context,show:Boolean,cache:Cache,unlocked
     val app=context.applicationContext as FieldNotesApplication
     val now=kotlinx.datetime.Clock.System.now().epochSeconds
     val refresh=WidgetSync.status(context)
-    val label=widgetSyncLabel(app.model.state.value,now,refresh)
+    val label=widgetSyncLabel(app.model.state.value,now,refresh,android.text.format.DateFormat.is24HourFormat(context))
     return when {
         !show->widgetHiddenLabel(cache,unlocked,authenticated)+" · "+label
         !refresh.running(now)&&widgetProblem(context)->"$label · open app for a notice"

@@ -15,10 +15,12 @@ import kotlinx.datetime.Clock
 class Workspace(
     private val transport: Transport, private val vault: Vault,
     private val idFactory: () -> String, private val scope: CoroutineScope,
+    private val now: () -> Long = { Clock.System.now().epochSeconds },
 ) {
     private val writes = Mutex()
     private val connection = Mutex()
     private var prepared = false
+    private var exchangedAt = 0L
     private val pairingGeneration=MutableStateFlow(0L)
     private val _state = MutableStateFlow(WorkspaceState())
     val state: StateFlow<WorkspaceState> = _state
@@ -37,7 +39,7 @@ class Workspace(
     suspend fun initialize() = connection.withLock {
         try {
             val loaded = vault.load()
-            _state.update { it.copy(cache = loaded,connectionPaused=loaded.preferences.connectionPaused,problem=loaded.lastSyncProblem.takeIf{it.isNotBlank()} ?: loaded.recoveryNotice.takeIf{it.isNotBlank()},contactAt=loaded.lastContactAt) }
+            _state.update { it.copy(cache = loaded,connectionPaused=loaded.preferences.connectionPaused,problem=loaded.lastSyncProblem.takeIf{it.isNotBlank()&&!isOutageMessage(it)} ?: loaded.recoveryNotice.takeIf{it.isNotBlank()},contactAt=loaded.lastContactAt) }
             if (loaded.keys == null) {
                 check(loaded.config==null && loaded.enrollment==null && loaded.snapshot==null && loaded.history==null && loaded.recoveryPending==null && loaded.outbox.isEmpty() && loaded.drafts.isEmpty() && loaded.conflicts.isEmpty()) { "Saved phone identity is missing. Original records are preserved; recover the identity or use Android app settings." }
                 val keys = transport.keys(); update { it.copy(keys = keys) }
@@ -72,7 +74,7 @@ class Workspace(
         suspend fun bootstrap(path: String, body: JsonObject): JsonObject {
             val reply = if(invitation.version==2) {
                 val config=invitation.tunnelConfiguration(checkNotNull(cache.keys))
-                if(!prepared) { transport.configure(config); currentAttempt(); prepared=true }
+                if(!prepared) { transport.configure(config); currentAttempt(); opened() }
                 transport.exchange("/api/enrollment"+path,null,body,config.text("server_key"))
             } else transport.bootstrap(invitation.url, invitation.ca, path, body)
             currentAttempt()
@@ -110,7 +112,7 @@ class Workspace(
             }
         }
         transport.configure(cache.config!!)
-        currentAttempt();prepared=true
+        currentAttempt();opened()
         val activation = request("/api/device/activate", obj("id" to current.id.j(), "activation_secret" to current.activationSecret!!.j()), token = null)
         val actor = WireJson.decodeFromJsonElement<Actor>(activation.getValue("actor"))
         check(actor.name == invitation.user && actor.role == invitation.role) { "Activated account does not match your invitation." }
@@ -151,7 +153,7 @@ class Workspace(
             else obj("token" to current.invitation.token.j(),"claim_secret" to current.claimSecret.j(),"public_key" to cache.keys!!.getValue("public_key"))
         val result = if(current.invitation.version==2) {
             val config=current.invitation.tunnelConfiguration(checkNotNull(cache.keys))
-            if(!prepared) { transport.configure(config);prepared=true }
+            if(!prepared) { transport.configure(config);opened() }
             transport.exchange("/api/enrollment/cancel",null,proof,config.text("server_key"))
         } else transport.bootstrap(current.invitation.url, current.invitation.ca, "/cancel", proof)
         check(result.status in 200..299 || result.status == 410) { if(current.invitation.version==2)"Reconnect the private task tunnel to cancel, or revoke the invitation from your PC. Saved phone keys and the pending proof are retained." else "This is a legacy LAN attempt. Your PC administrator can revoke it; after expiry an unused attempt can be replaced while keeping phone keys." }
@@ -163,7 +165,7 @@ class Workspace(
     /** Only abandon an expired, never-activated attempt; keys and queued work stay intact. */
     suspend fun forgetExpiredEnrollment() = connection.withLock {
         val current=checkNotNull(cache.enrollment)
-        check(current.invitation.expires<=Clock.System.now().epochSeconds && current.activationSecret==null && cache.config==null && cache.snapshot==null && cache.outbox.isEmpty() && cache.drafts.isEmpty() && cache.conflicts.isEmpty()&&cache.recoveryPending==null) { "Keep this pairing attempt; it may have activated or contain retained work." }
+        check(current.invitation.expires<=now() && current.activationSecret==null && cache.config==null && cache.snapshot==null && cache.outbox.isEmpty() && cache.drafts.isEmpty() && cache.conflicts.isEmpty()&&cache.recoveryPending==null) { "Keep this pairing attempt; it may have activated or contain retained work." }
         transport.stop();prepared=false;pairingGeneration.update { it+1 }
         update { it.copy(enrollment=null,preferences=it.preferences.copy(connectionPaused=false)) }
         _state.update { it.copy(connectionPaused=false,error=null) }
@@ -182,7 +184,7 @@ class Workspace(
         check(public.keys.all { it in setOf("address", "endpoint", "server_key", "preshared_key", "api", "ca_pem") }) { "Unexpected pairing fields. Private keys must stay on this device." }
         val private = cache.keys?.get("private_key") ?: error("Generate this device's key first.")
         val configuration = JsonObject(public + ("private_key" to private))
-        transport.configure(configuration);prepared=true
+        transport.configure(configuration);opened()
         vault.clearImages()
         update { it.copy(config = configuration, token = null, snapshot = null, people = emptyList(), reminded = emptySet()) }
         _state.update { it.copy(needsLogin = true, online = false, error = null) }
@@ -191,22 +193,39 @@ class Workspace(
         val old = cache.config ?: error("Pair this device first.")
         val next = JsonObject(old + ("endpoint" to endpoint.trim().j()))
         // Changing a route never changes the paired server key, CA or identity.
-        transport.configure(next);prepared=true
+        transport.configure(next);opened()
         try { update { it.copy(config = next) } }
         catch (e: Exception) { transport.configure(old); throw e }
         _state.update { it.copy(online = false, error = null) }
     }
+    private inline fun <T> reach(block:()->T):T=try{block()}
+        catch(e:CancellationException){throw e}catch(e:ConnectionFaultException){throw e}
+        catch(e:Exception){throw UnreachableException(e.message ?: "Home did not answer.",e)}
+    /** Drop a stuck or stale peer. The next exchange opens a new one with the
+     * same identity; nothing saved, queued or paired changes. */
+    private suspend fun closePeer() { try { withContext(NonCancellable){transport.stop()} } finally { prepared=false } }
+    private fun opened(){prepared=true;exchangedAt=now()}
+    private fun peerUsable()=prepared&&now()-exchangedAt in 0..PEER_IDLE_SECONDS
+    /** A peer that worked a moment ago may have died with its network. One retry
+     * on a new peer settles that. A new peer that fails waits for the next check:
+     * trying again at once would only keep the radio on. */
+    private suspend fun <T> steady(block:suspend()->T):T {
+        val reused=peerUsable()
+        return try{block()}catch(e:UnreachableException){if(!reused)throw e;block()}
+    }
     private suspend fun exchange(path: String, body: JsonObject?, token: String?): Reply {
         check(!state.value.connectionPaused){"Private connection paused. Resume it to contact your server."}
-        if(!prepared){transport.configure(cache.config?:error("Enroll this device first."));prepared=true}
+        if(prepared&&!peerUsable())closePeer()
+        if(!prepared){val config=cache.config?:error("Enroll this device first.");reach{transport.configure(config)};opened()}
         if(state.value.connectionPaused){transport.stop();prepared=false;throw CancellationException("Private connection paused")}
-        val r = try { transport.exchange(path, token, body, cache.config?.text("server_key")) }
+        val r = try { reach{transport.exchange(path, token, body, cache.config?.text("server_key"))} }
         catch(e:Exception){
             // Closing only our peer makes the next retry resolve trusted DDNS
             // again; do not keep retrying a numeric endpoint cached at launch.
-            try { withContext(NonCancellable){transport.stop()} } finally { prepared=false }
+            closePeer()
             throw e
         }
+        exchangedAt=now()
         if(state.value.connectionPaused)throw CancellationException("Private connection paused; transmitted changes may already have reached home")
         if (r.status == 401) {
             _state.update { it.copy(needsLogin = true) }
@@ -283,7 +302,7 @@ class Workspace(
         check(result["ok"]?.jsonPrimitive?.booleanOrNull==true){"The server did not confirm recovery. Review its status."}
         try {update { it.copy(recoveryPending=null,recoveryNotice="Recovery completed on the server. Sync to download its current state.") }}
         catch(e:Exception){if(e is CancellationException)throw e;throw IllegalStateException("The server confirmed recovery, but its confirmation could not be saved locally. Review the pending action before starting another.",e)}
-        try {pullSnapshot();update {it.copy(lastSyncedAt=Clock.System.now().epochSeconds,lastContactAt=Clock.System.now().epochSeconds,lastSyncProblem="",recoveryNotice="")};_state.update{it.copy(online=true,error=null,problem=null)}}catch(e:Exception){if(e is CancellationException)throw e;_state.update { it.copy(problem="Recovery completed; the local cache could not refresh. Sync again. Saved edits are kept.",error="Recovery completed; sync again to download the current shared state.") }}
+        try {pullSnapshot();update {it.copy(lastSyncedAt=now(),lastContactAt=now(),lastSyncProblem="",recoveryNotice="")};_state.update{it.copy(online=true,error=null,problem=null,outage=false,missed=false)}}catch(e:Exception){if(e is CancellationException)throw e;_state.update { it.copy(problem="Recovery completed; the local cache could not refresh. Sync again. Saved edits are kept.",error="Recovery completed; sync again to download the current shared state.") }}
         return result
     }
     private suspend fun sendPendingRecovery():JsonObject {
@@ -315,7 +334,7 @@ class Workspace(
                 val page=SyncJson.decodeFromJsonElement<HistoryPage>(response)
                 check(page.entries.size<=50&&page.entries.all { it.sequence>0&&it.sequence<=page.anchor&&it.changes.size<=64&&it.total_fields>=it.changes.size }&&page.entries.zipWithNext().all { (a,b)->a.sequence>b.sequence }&&(!page.has_more||page.next_before<(before?:page.anchor+1))){"The server returned invalid history pagination."}
                 check(cache.snapshot?.basis==expected.basis&&cache.snapshot?.actor?.user_id==expected.actor.user_id){"The account or workspace changed while loading History."}
-                update { it.copy(history=mergeHistory(it,page,Clock.System.now().epochSeconds)) }
+                update { it.copy(history=mergeHistory(it,page,now())) }
                 page
             } catch(e:Exception) {
                 if(e is CancellationException)throw e
@@ -366,7 +385,7 @@ class Workspace(
         val rules=runCatching{WireJson.decodeFromJsonElement<ReminderSet>(value)}.getOrNull() ?: return data
         if(rules.interval==null)return data
         val previous=projectRecords(c).firstOrNull{it.record.id==target}?.record?.let(::reminderSet)
-        val prepared=prepareReminderSave(rules,previous,Clock.System.now().epochSeconds)
+        val prepared=prepareReminderSave(rules,previous,now())
         return JsonObject(data+("reminders" to reminderData(prepared)))
     }
     suspend fun enqueueEventCopies(copies:List<JsonObject>,basis:Basis) {
@@ -495,7 +514,29 @@ class Workspace(
         }
     }
     suspend fun discardDraft(target: String) { update { it.copy(drafts = it.drafts - target) } }
-    private fun report(e: Exception) { if (e is CancellationException) throw e; _state.update { it.copy(error = e.message ?: "Operation failed.",problem=e.message ?: "Operation failed.") } }
+    private fun report(e: Exception) {
+        if (e is CancellationException) throw e
+        val message=e.message ?: "Operation failed."
+        val quiet=isMomentary(e)&&recentlyInContact()
+        _state.update { if(quiet)it.copy(error=message) else it.copy(error=message,problem=message,outage=isMomentary(e)) }
+    }
+    private fun recentlyInContact()=now()-lastContact(state.value)<=CONTACT_GRACE_SECONDS
+    /** A check or automatic sync failed. Nobody asked for it, so a momentary
+     * failure only changes the status line until contact has been lost for long. */
+    private suspend fun checkFailed(e:Exception,fallback:String) {
+        if (e is CancellationException) throw e
+        // Pausing stops the exchange on purpose; that is not a failure.
+        if (state.value.connectionPaused) { _state.update { it.copy(online=false) };return }
+        val message=e.message ?: fallback;val momentary=isMomentary(e)
+        val quiet=momentary&&recentlyInContact();val first=lastContact(state.value)==0L
+        _state.update {
+            val next=it.copy(online=false,missed=true,error=if(momentary&&!first)it.error else message)
+            if(quiet)next else next.copy(problem=message,outage=momentary)
+        }
+        // The encrypted vault is rewritten only when the saved reason changes.
+        val saved=message.take(600)
+        if(!quiet&&cache.lastSyncProblem!=saved)runCatching{update { it.copy(lastSyncProblem=saved) }}
+    }
     fun clearError() { _state.update { it.copy(error = null) } }
     fun launch(block: suspend () -> Unit) = scope.launch { try { block() } catch (e: Exception) { report(e) } }
     /** The queue is already durable. Its delivery belongs to the workspace,
@@ -503,7 +544,7 @@ class Workspace(
     fun requestSync() = launch { syncNow(waitForConnection=true) }
 
     private suspend fun rememberCompatibility(head:JsonObject) {
-        val next=ServerCompatibility.read(head,Clock.System.now().epochSeconds)
+        val next=ServerCompatibility.read(head,now())
         val old=cache.compatibility
         // Head polling must not rewrite the encrypted outbox every 15 seconds.
         if(old==null || old.copy(checkedAt=next.checkedAt)!=next || next.checkedAt-old.checkedAt>=3600)update { it.copy(compatibility=next) }
@@ -516,7 +557,7 @@ class Workspace(
         try { rememberCompatibility(head) }
         catch(e:IllegalArgumentException) {
             val old=cache.compatibility
-            update { it.copy(compatibility=(old ?: ServerCompatibility()).copy(checkedAt=Clock.System.now().epochSeconds,warning="Server version report needs review. Core sync still verifies its data protocol; new options stay disabled." ,features=emptySet())) }
+            update { it.copy(compatibility=(old ?: ServerCompatibility()).copy(checkedAt=now(),warning="Server version report needs review. Core sync still verifies its data protocol; new options stay disabled." ,features=emptySet())) }
         }
     }
     suspend fun observeCompatibility(reply:JsonObject)=rememberCompatibility(reply)
@@ -560,9 +601,9 @@ class Workspace(
         _state.update { it.copy(syncing = true) }
         var completed=false
         try {
-            if(cache.compatibility==null || Clock.System.now().epochSeconds-cache.compatibility!!.checkedAt>3600)inspectCompatibility()
+            if(cache.compatibility==null || now()-cache.compatibility!!.checkedAt>3600)inspectCompatibility()
             check(cache.compatibility?.blocked!=true) { cache.compatibility!!.message }
-            val fresh = pullSnapshot()
+            val fresh = steady{pullSnapshot()}
             while (true) {
                 val item = cache.outbox.firstOrNull() ?: break
                 val c = item.command
@@ -607,11 +648,11 @@ class Workspace(
                 }
             }
             val final = SyncJson.decodeFromJsonElement<Snapshot>(request("/api/snapshot"))
-            update { it.copy(snapshot = final,lastSyncedAt=Clock.System.now().epochSeconds,lastContactAt=Clock.System.now().epochSeconds,lastSyncProblem="",recoveryNotice="") }
-            _state.update { it.copy(online = true, error = null,problem=null,contactAt=Clock.System.now().epochSeconds,refreshPending=false) }
+            update { it.copy(snapshot = final,lastSyncedAt=now(),lastContactAt=now(),lastSyncProblem="",recoveryNotice="") }
+            _state.update { it.copy(online = true, error = null,problem=null,outage=false,missed=false,contactAt=now(),refreshPending=false) }
             completed=true
         } catch (e: Exception) {
-            report(e); _state.update { it.copy(online = false) };runCatching{update { it.copy(lastSyncProblem=(e.message ?: "Sync failed").take(600)) }}
+            checkFailed(e,"Sync failed")
         } finally { _state.update { it.copy(syncing = false) }; connection.unlock() }
         return completed
     }
@@ -625,16 +666,17 @@ class Workspace(
         var changed=false
         try {
             if(cache.token==null||cache.config==null||!state.value.ready||state.value.connectionPaused)return false
-            val head=request("/api/head")
+            val head=steady{request("/api/head")}
             rememberCompatibility(head)
             check(cache.compatibility?.blocked!=true) { cache.compatibility!!.message }
             val remoteChanged=cache.snapshot?.let { it.epoch!=head.text("epoch")||it.generation!=head.number("generation")||it.sequence!=head.number("sequence")||it.history_revision!=head.number("history_revision")||cache.directoryRevision!=head.number("directory_revision") }?:true
             changed=remoteChanged
             if(cache.outbox.isNotEmpty())changed=true
-            val now=Clock.System.now().epochSeconds
-            if(now-cache.lastContactAt>=300||cache.lastSyncProblem.isNotBlank())update { it.copy(lastContactAt=now,lastSyncProblem="") }
-            _state.update { it.copy(online=true,error=null,problem=null,contactAt=now,refreshPending=remoteChanged) }
-        }catch(e:Exception){report(e);_state.update { it.copy(online=false) };runCatching{update { it.copy(lastSyncProblem=(e.message ?: "Connection failed").take(600)) }}}
+            val at=now()
+            // Changes found here are not saved yet; the sync below records contact itself.
+            if(!remoteChanged&&(at-cache.lastContactAt>=900||cache.lastSyncProblem.isNotBlank()))update { it.copy(lastContactAt=at,lastSyncProblem="") }
+            _state.update { it.copy(online=true,error=null,problem=null,outage=false,missed=false,contactAt=at,refreshPending=remoteChanged) }
+        }catch(e:Exception){checkFailed(e,"Connection failed")}
         finally{connection.unlock()}
         if(changed)syncNow(waitForConnection=true)
         return changed&&state.value.online
@@ -644,8 +686,8 @@ class Workspace(
     suspend fun networkChanged(refresh:Boolean=true) {
         connection.withLock {
             if(!state.value.ready||state.value.connectionPaused||cache.config==null||cache.token==null)return
-            try {transport.stop()} finally {prepared=false}
-            _state.update{it.copy(online=false,contactAt=0)}
+            closePeer()
+            _state.update{it.copy(online=false,missed=false)}
         }
         if(refresh)refreshWhileVisible()
     }

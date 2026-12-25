@@ -22,15 +22,17 @@ internal object WidgetVisibility {
         // Binder queries and widget publication must not block activity input.
         probe=app.scope.launch(Dispatchers.IO){
             app.initialized.await()
-            refresh(app)
+            var shown=unlocked(app);refresh(app)
             if(action!=Intent.ACTION_SCREEN_OFF) {
                 var elapsed=0L
                 for(wait in listOf(250L,750L,2000L,5000L,10000L,12000L)) {
                     delay(wait);elapsed+=wait
                     // A provider can publish a locked view after the first
                     // observation, including while a new widget is being pinned.
-                    refresh(app)
-                    if(elapsed>=3000&&unlocked(app))break
+                    // Later probes redraw only for an actual lock change.
+                    val now=unlocked(app)
+                    if(elapsed<=3000||now!=shown){shown=now;refresh(app)}
+                    if(elapsed>=3000&&now)break
                 }
             }
         }

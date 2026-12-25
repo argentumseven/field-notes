@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.fieldnotes.domain.backgroundChecksWanted
+import org.fieldnotes.domain.backgroundUpdateMode
+import org.fieldnotes.domain.isLegacyDeliveryNoise
 import org.fieldnotes.domain.resolvedVolumeWarning
 import org.fieldnotes.domain.Workspace
 import org.fieldnotes.platform.AndroidTransport
@@ -43,7 +46,7 @@ class FieldNotesApplication : Application(), Configuration.Provider {
     }
     private suspend fun persistDeliveryHealth()=deliveryHealthLock.withLock {
         var message=deliveryError.value
-        if(message in org.fieldnotes.domain.LEGACY_WIDGET_DELIVERY_MESSAGES||resolvedVolumeWarning(message,model.state.value.cache.preferences)) {
+        if(isLegacyDeliveryNoise(message)||resolvedVolumeWarning(message,model.state.value.cache.preferences)) {
             deliveryError.compareAndSet(message,null);message=deliveryError.value
         }
         val bytes=message.orEmpty().take(800).encodeToByteArray()
@@ -56,15 +59,6 @@ class FieldNotesApplication : Application(), Configuration.Provider {
             CalendarWidget.refresh(this);UpcomingWidget.refresh(this);PlannerWidget.refresh(this)
         }catch(_:Exception){/* The saved issue stays visible even when Android blocks posting. */}
     }
-    @Volatile private var unlockAttemptAt=0L
-    /** One cheap head check on unlock in periodic mode, so a widget glance is fresh. */
-    private fun unlockCatchUp() {
-        if(!initialized.isCompleted||uiVisible)return
-        val now=kotlinx.datetime.Clock.System.now().epochSeconds
-        if(!org.fieldnotes.domain.unlockCatchUpDue(model.state.value,now,unlockAttemptAt))return
-        unlockAttemptAt=now
-        scope.launch(Dispatchers.IO){ try { model.poll() } catch(e:CancellationException){ throw e } catch(_:Exception){} }
-    }
     override fun onCreate() {
         super.onCreate()
         transport = AndroidTransport(); vault = AndroidVault(this)
@@ -76,7 +70,7 @@ class FieldNotesApplication : Application(), Configuration.Provider {
             try { AlarmAudio.restore(this@FieldNotesApplication);NotificationAudio.restore(this@FieldNotesApplication) }catch(_:Exception){deliveryError.value="Previous alarm volume needs review. Open Android sound settings."}
             try {
                 val previous=vault.readEffect("delivery-health")
-                if(previous!=null){try{if(deliveryError.value==null)deliveryError.value=previous.decodeToString().takeIf {it.isNotBlank()&&it !in org.fieldnotes.domain.LEGACY_WIDGET_DELIVERY_MESSAGES}}finally{previous.fill(0)}}
+                if(previous!=null){try{if(deliveryError.value==null)deliveryError.value=previous.decodeToString().takeIf {it.isNotBlank()&&!isLegacyDeliveryNoise(it)}}finally{previous.fill(0)}}
             }catch(_:Exception){deliveryPersistenceError.value="Delivery status could not be read. Check local storage."}
             LocalAlarms.reconcileSafely(this@FieldNotesApplication)
             deliveryError.collect { persistDeliveryHealth() }
@@ -85,11 +79,14 @@ class FieldNotesApplication : Application(), Configuration.Provider {
             override fun onReceive(context: Context, intent: Intent) {
                 if (!::model.isInitialized) return
                 WidgetVisibility.transition(context,intent.action)
-                if (intent.action==Intent.ACTION_USER_PRESENT) unlockCatchUp()
+                if (intent.action==Intent.ACTION_USER_PRESENT||intent.action==Intent.ACTION_SCREEN_ON) UpdateWatch.glance(this@FieldNotesApplication,unlocked=intent.action==Intent.ACTION_USER_PRESENT)
             }
         // These are protected system actions. Exporting also admits privileged
         // system senders outside UID 1000; ordinary apps cannot forge them.
         }, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT);addAction(Intent.ACTION_USER_UNLOCKED);addAction(Intent.ACTION_USER_FOREGROUND) }, ContextCompat.RECEIVER_EXPORTED)
+        // Every process start re-arms the watchdog; pausing, signing out or
+        // choosing Manual cancels it.
+        scope.launch { initialized.await(); model.state.map{backgroundChecksWanted(it) to backgroundUpdateMode(it.cache.preferences)}.distinctUntilChanged().collect { runCatching{UpdateWatch.arm(this@FieldNotesApplication)};UpdateWatch.nudge() } }
         // StateFlow conflates new states while this work completes. Do not cancel
         // reconciliation between saving its intent and installing the OS alarms.
         scope.launch { initialized.await(); model.state.map{it.cache}.distinctUntilChanged().collect { cache ->

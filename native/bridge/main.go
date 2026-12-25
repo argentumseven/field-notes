@@ -7,13 +7,19 @@ package main
 import "C"
 import (
 	"encoding/json"
+	"errors"
 	"fieldnotes/transport"
 	"unsafe"
 )
 
 func result(value string, err error) *C.char {
 	if err != nil {
-		b, _ := json.Marshal(map[string]string{"error": err.Error()})
+		reply := map[string]any{"error": err.Error()}
+		var trust *transport.TrustError
+		if errors.As(err, &trust) {
+			reply["trust"] = true
+		}
+		b, _ := json.Marshal(reply)
 		return C.CString(string(b))
 	}
 	return C.CString(value)

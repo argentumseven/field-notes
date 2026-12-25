@@ -30,16 +30,21 @@ fun syncStatus(state:WorkspaceState,now:Long):String {
     val queued=state.cache.outbox.size
     val review=state.cache.conflicts.size
     val drafts=state.cache.drafts.size
+    val waiting=if(queued>0)" · $queued queued" else ""
     val ago=(now-state.contactAt).coerceAtLeast(0)
-    val checked=if(state.contactAt==0L)"not checked yet" else if(ago<5)"checked just now" else if(ago<60)"checked ${ago}s ago" else "checked ${ago/60}m ago"
+    val checked=if(state.contactAt==0L)"not checked yet" else if(ago<5)"checked just now" else if(ago<60)"checked ${ago}s ago" else if(ago<3600)"checked ${ago/60}m ago" else if(ago<86400)"checked ${ago/3600}h ago" else "checked ${ago/86400}d ago"
     return when {
-        state.connectionPaused->"Connection paused · $queued queued"
-        state.needsLogin->"Sign in to sync · $queued queued"
+        state.connectionPaused->"Connection paused$waiting"
+        state.needsLogin->"Sign in to sync$waiting"
         state.cache.compatibility?.blocked==true->"App update required · saved work retained"
-        state.syncing->"Synchronizing · $queued queued"
-        !state.online->"Offline · $queued queued · $checked"
+        state.syncing->"Synchronizing$waiting"
+        // Opening the app or changing networks is not an outage, and a dropped
+        // check usually succeeds seconds later; do not flash Offline for either.
+        !state.online&&!state.missed->"Connecting…$waiting"
+        !state.online&&state.contactAt>0&&ago<=FOREGROUND_STALE_SECONDS->"Reconnecting…$waiting"
+        !state.online->"Offline$waiting · $checked"
         state.refreshPending->"New changes found · downloading…"
-        state.contactAt==0L||ago>FOREGROUND_STALE_SECONDS->"Updates delayed · $checked · $queued queued"
+        state.contactAt==0L||ago>FOREGROUND_STALE_SECONDS->"Updates delayed$waiting · $checked"
         review>0->"$review ${if(review==1)"change needs" else "changes need"} review · $queued queued · $checked"
         queued>0->"$queued queued · $checked"
         drafts>0->"$drafts local draft${if(drafts==1)"" else "s"} · not uploaded · $checked"

@@ -69,14 +69,15 @@ class HistoryDeviceTest {
             compose.waitUntil(60_000){transport.lastQuery=="Two for breakfast"&&transport.lastCount==1}
             // Reproduce the constrained layout with a real sync warning as
             // well as the IME; removing the warning must not be the fix.
-            transport.offline=true;runBlocking {withTimeout(30_000){while(model.state.value.problem==null){model.poll();delay(50)}}}
+            // A dropped check stays quiet, so the warning needs a real fault.
+            transport.fault=true;runBlocking {withTimeout(30_000){while(model.state.value.problem==null){model.poll();delay(50)}}}
             waitText("Needs attention")
             compose.onNodeWithTag("history-timeline").performScrollToNode(hasText("Server timestamps determine order.",substring=true))
             compose.onNode(hasText("Server timestamps determine order.",substring=true)).assertIsDisplayed()
             shot("63-history-keyboard")
             instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("history-timeline").performScrollToIndex(0)
-            transport.offline=true
+            transport.fault=false;transport.offline=true
             compose.onNodeWithText("Refresh history").performClick();waitText("History needs attention")
             waitText("Cached history");shot("61-history-offline")
             val persisted=runBlocking {app.vault.load()};assertNotNull(persisted.history);assertEquals(keys,persisted.keys)
@@ -101,12 +102,14 @@ class HistoryDeviceTest {
 }
 private class HistoryFixtureTransport(private val fixture:JsonObject,private var snapshot:Snapshot,private val history:HistoryPage):Transport {
     var offline=false
+    var fault=false
     @Volatile var lastQuery=""
     @Volatile var lastCount=0
     override suspend fun keys()=error("No new identity")
     override suspend fun configure(configuration:JsonObject){}
     override suspend fun stop(){}
     override suspend fun exchange(path:String,token:String?,body:JsonObject?,serverKey:String?):Reply {
+        if(fault)throw ConnectionFaultException("TLS authority mismatch. Synthetic fixture.")
         if(offline)error("The home server is offline. Cached history and queued changes stay on this phone. Reconnect to refresh.")
         val value=when(path){
             "/api/recovery"->when(checkNotNull(body).text("action")) {

@@ -43,7 +43,11 @@ val Snapshot.basis get() = Basis(epoch, generation)
     /** Set when this installation is another Android profile on a paired phone. */
     val companion:CompanionProfile? = null,
 )
-data class WorkspaceState(val cache: Cache = Cache(), val ready: Boolean = false, val syncing: Boolean = false, val online: Boolean = false, val needsLogin: Boolean = false, val error: String? = null, val connectionPaused:Boolean = false,val problem:String?=null,val contactAt:Long=0,val refreshPending:Boolean=false,val clockWarning:String?=null)
+data class WorkspaceState(val cache: Cache = Cache(), val ready: Boolean = false, val syncing: Boolean = false, val online: Boolean = false, val needsLogin: Boolean = false, val error: String? = null, val connectionPaused:Boolean = false,val problem:String?=null,val contactAt:Long=0,val refreshPending:Boolean=false,val clockWarning:String?=null,
+    /** [problem] is only lost contact with home; it clears by itself. */
+    val outage:Boolean=false,
+    /** The most recent check failed. False before the first one has run. */
+    val missed:Boolean=false)
 data class Reply(val status: Int, val body: String = "", val binary: String? = null)
 interface Transport {
     suspend fun keys(): JsonObject
@@ -58,3 +62,9 @@ interface Vault {
     suspend fun clearImages()
 }
 class ApiError(val status: Int, override val message: String) : Exception(message)
+/** Home did not answer this time. Pairing, saved work and settings are fine, and
+ * the next check tries again, so this alone is never a reason to alert anyone. */
+class UnreachableException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+/** Waiting cannot fix this: the server identity failed verification or the
+ * private transport cannot run on this phone. */
+class ConnectionFaultException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)

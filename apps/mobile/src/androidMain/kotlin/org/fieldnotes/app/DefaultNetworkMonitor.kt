@@ -2,6 +2,7 @@ package org.fieldnotes.app
 
 import android.net.ConnectivityManager
 import android.net.Network
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Observe Android's permitted default network. Never bind around VPN/lockdown,
@@ -13,10 +14,10 @@ internal class DefaultNetworkMonitor(private val app:FieldNotesApplication):Conn
         current=network
         app.scope.launch {
             app.initialized.await()
-            if(current==network)app.model.launch{
-                val prefs=app.model.state.value.cache.preferences
-                app.model.networkChanged(refresh=app.uiVisible||prefs.liveUpdates||prefs.backgroundSync)
-            }
+            // A handover reports several networks, each briefly without a route.
+            // Wait until one has settled instead of failing on every step.
+            delay(if(app.uiVisible)800 else 4_000)
+            if(current==network)app.model.launch{UpdateWatch.networkChanged(app)}
         }
     }
     override fun onLost(network:Network){if(current==network)current=null}

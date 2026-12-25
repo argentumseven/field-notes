@@ -16,10 +16,12 @@ separate from the background service below. See [Live updates](LIVE-UPDATES.md).
    prompt. Existing explicit off preferences remain off.
 2. Open **Workspace menu → Settings & widgets**. Check the delivery status.
    Set Field Notes battery use to **Unrestricted** in its Android app settings
-   if you want screen-off updates. This costs battery: a visible foreground
-   service polls the small authenticated workspace head every 15 seconds while
-   healthy, maintains a bounded wake lock, and backs off to five minutes while
-   offline. It downloads content only when changed or work is queued.
+   if you want the most dependable screen-off updates; Android then also lets the
+   watchdog restart a stopped service. Checks are a small authenticated request:
+   when the screen turns on, every one to five minutes while it is on, and about
+   every 15 to 30 minutes while it is off. Content is downloaded only when
+   it changed or work is queued. See [the schedule and the
+   watchdog](LIVE-UPDATES.md#background-updates-and-widgets).
 3. Allow **Alarms & reminders** for closer scheduled timing. Without that access
    the app still schedules alarms, but Android may delay them. Timed calendar
    events alert ten minutes before start; all-day events and due tasks alert at
@@ -37,9 +39,11 @@ separate from the background service below. See [Live updates](LIVE-UPDATES.md).
    alarm verifies the visible Stop action and volume restoration. DND exceptions
    still belong to Android. See [Reminders](REMINDERS.md).
 5. Keep **Live background updates** enabled for changes from the other person while
-   the UI is closed. The ongoing connection status is silent and excluded from
-   profile forwarding. Its Stop action switches live mode off. WorkManager
-   catch-up is a 15-minute-minimum fallback, subject to Android scheduling.
+   the UI is closed. The ongoing notification is silent, excluded from profile
+   forwarding, and does not report brief outages. Its Stop action switches live
+   mode off. To have no ongoing notification, choose **Periodic** instead; widgets
+   can then lag behind. WorkManager catch-up is a 15-minute-minimum fallback,
+   subject to Android scheduling.
 
 Local alarms read the encrypted cache even when DNS, the server or the tunnel
 is unavailable. Boot, app update, clock/time-zone changes, permission changes

@@ -24,7 +24,7 @@ object DeliverySettings {
             if(Alerts.allowed(context,Alerts.REMINDERS))"Notifications allowed" else "Notifications blocked in Android",
             if(audible)"Reminder channel has sound" else "Reminder channel is silent",
             if(exact)"Precise alarms allowed" else "Alarms may be delayed; allow precise alarms",
-            if(unrestricted)"Battery unrestricted" else "Battery restrictions can delay live updates",
+            if(unrestricted)"Battery unrestricted" else "Battery restrictions can delay background checks",
             (context.applicationContext as FieldNotesApplication).deliveryError.value,
             "Alarm volume: ${context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)} / ${context.getSystemService(AudioManager::class.java).getStreamMaxVolume(AudioManager.STREAM_ALARM)}",
         ).filterNotNull().joinToString("\n")
@@ -44,7 +44,7 @@ object DeliverySettings {
         val app=context.applicationContext as FieldNotesApplication
         AlarmPlaybackService.stop(context);AlarmAudio.restoreAfterStop(context);NotificationAudio.restoreAfterStop(context)
         app.model.removeInstallation()
-        PrivateUpdatesService.stop(context)
+        PrivateUpdatesService.stop(context);UpdateWatch.cancel(context)
         withContext(Dispatchers.IO){WorkManager.getInstance(context).cancelAllWork()}
         LocalAlarms.clear(context)
         context.getSystemService(NotificationManager::class.java).cancelAll()

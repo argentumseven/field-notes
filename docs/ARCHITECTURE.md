@@ -63,8 +63,8 @@ three-second head check inside Android's resumed lifecycle, with an immediate
 check on return. It waits for overlapping connection work and honors durable
 Pause independently of older Auto refresh preferences. `DefaultNetworkMonitor`
 invalidates/reopens the userspace transport with the existing identity; no OS
-routes or VPN slot are changed. With all background modes off, a background
-network change invalidates it without traffic. Freshness/pending timestamps are
+routes or VPN slot are changed. A background network change invalidates it
+without traffic unless a check is due or edits are waiting. Freshness/pending timestamps are
 ephemeral; head polling does not rewrite the encrypted cache or regenerate widgets.
 
 Individual removal uses the existing revision-checked `task.delete` command.
@@ -229,10 +229,18 @@ for review. See [SYNC.md](SYNC.md).
 
 ## Notifications and widget
 
-Default-on background mode uses a user-visible special-use foreground service,
-a bounded wake lock, a 15-second authenticated head check and offline backoff.
-It shares the app-contained WireGuard transport, never VpnService. WorkManager
-catch-up remains a scheduling-constrained fallback. Cached AlarmManager alerts
+Default-on background mode uses a user-visible special-use foreground service
+that shares the app-contained WireGuard transport, never VpnService.
+`UpdateSchedule` (shared, pure) decides when a check is due; `UpdateWatch`
+(Android) runs every background check under a bounded wake lock and re-arms an
+inexact `setAndAllowWhileIdle` alarm after each. The service's timers serve only
+a lit screen. The alarm wakes a sleeping phone, redraws widgets and restarts a
+stopped service where Android permits; WorkManager catch-up is a second,
+scheduling-constrained line. `UnreachableException` (home did not answer) is kept
+apart from `ConnectionFaultException` (identity verification failed): only the
+latter becomes a problem at once. A WireGuard session idle for over two minutes
+is replaced before use, because Go's monotonic clock stops during sleep. See
+[Live updates](LIVE-UPDATES.md#background-updates-and-widgets). Cached AlarmManager alerts
 are independent of network initialization; exact access is optional and Android
 Doze/DND/profile controls remain authoritative. Encrypted effect receipts dedupe
 occurrences; simultaneous due reminders produce one digest. Device sessions
