@@ -33,7 +33,7 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
 
 @Composable internal fun WorkspaceSettings(model:Workspace,state:WorkspaceState,device:DeviceActions,facet:SettingsFacet?,select:(SettingsFacet?)->Unit,close:()->Unit,background:(Preferences)->Unit,endpoint:()->Unit,profileHelp:()->Unit,remove:()->Unit) {
     val prefs=state.cache.preferences
-    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=sheetColor()) {
         Column(Modifier.fillMaxWidth().heightIn(max=760.dp).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(facet!=null)SecondaryButton(onClick={select(null)}){Text("‹ Settings")}
@@ -42,8 +42,8 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
             }
             HorizontalDivider()
             if(facet==null)VisibleLazyColumn(Modifier.weight(1f).testTag("settings-categories"),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                if(device.warning.isNotBlank())item {OutlinedCard(onClick={select(settingsFacetForIssue(device.warning))},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp)){Text("Review reminder setup",style=MaterialTheme.typography.titleMedium);Text(device.warning,style=MaterialTheme.typography.bodySmall);Text("Open the relevant settings ›",color=MaterialTheme.colorScheme.primary)}}}
-                items(SettingsFacet.entries,key={it.name}) {section->OutlinedCard(onClick={select(section)},modifier=Modifier.fillMaxWidth().testTag("settings-"+section.name.lowercase())) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(section.title+" ›",style=MaterialTheme.typography.titleMedium);Text(section.detail,style=MaterialTheme.typography.bodySmall)}}}
+                if(device.warning.isNotBlank())item {Panel(onClick={select(settingsFacetForIssue(device.warning))},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp)){Text("Review reminder setup",style=MaterialTheme.typography.titleMedium);Text(device.warning,style=MaterialTheme.typography.bodySmall);Text("Open the relevant settings ›",color=MaterialTheme.colorScheme.primary)}}}
+                items(SettingsFacet.entries,key={it.name}) {section->Panel(onClick={select(section)},modifier=Modifier.fillMaxWidth().testTag("settings-"+section.name.lowercase())) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(section.title+" ›",style=MaterialTheme.typography.titleMedium);Text(section.detail,style=MaterialTheme.typography.bodySmall)}}}
             } else key(facet) {Column(Modifier.fillMaxWidth().weight(1f).plannerScroll().testTag("settings-section").padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 when(facet) {
                     SettingsFacet.REMINDERS->{
@@ -51,7 +51,7 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
                         state.cache.companion?.let{CompanionNote(it,if(prefs.reminders)"Reminders are on in this profile. If the phone's main profile also shows them, each one rings twice; turn them off in one of the two." else "Reminders start off in this profile so the same alert does not ring twice. Turn them on here if you mainly use this profile, and off in the main profile.")}
                         SettingSwitch("Task and calendar reminders","Turn on reminders saved on your items, including repeating nudges without a due date. Cached reminders also work offline.",prefs.reminders){val p=prefs.copy(reminders=it);model.launch{model.preferences(p);background(p)}}
                         if(device.androidDelivery){
-                            if(device.warning.isNotBlank())OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("What needs attention",style=MaterialTheme.typography.titleSmall);Text(device.warning)}}
+                            if(device.warning.isNotBlank())Panel(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("What needs attention",style=MaterialTheme.typography.titleSmall);Text(device.warning)}}
                             Text("Reminder setup checklist",style=MaterialTheme.typography.titleMedium)
                             Text("1. Allow notifications so Android can show reminders and Stop controls.\n2. Allow precise reminders for scheduled times; otherwise Android may delay them.\n3. Retry scheduling after changing a permission.\n4. Run a test notification to check this profile.")
                             Text(device.status,style=MaterialTheme.typography.bodySmall)
@@ -110,8 +110,8 @@ internal fun settingsFacetForIssue(message:String):SettingsFacet=when {
                         Text("Server: ${state.cache.config?.text("endpoint")}")
                         SecondaryButton(onClick=endpoint){Text("Edit server endpoint")}
                         if(device.androidDelivery){
-                            ViewChoice("Background updates",backgroundUpdateMode(prefs),listOf("live" to "Live · fast updates","periodic" to "Periodic · save battery","manual" to "Manual")){mode->val p=prefs.withBackgroundUpdateMode(mode);model.launch{model.preferences(p);background(p)}}
-                            Text(when(backgroundUpdateMode(prefs)){"live"->"The private background connection keeps notes, reminders and widgets fresh. Android shows an ongoing notification.";"periodic"->"Android schedules catch-up checks at 15-minute minimum intervals and may delay them to save battery.";else->"Open Field Notes or tap a widget's update status to sync. Saved reminders remain scheduled."})
+                            ViewChoice("Background updates",backgroundUpdateMode(prefs),listOf("live" to "Live · widgets stay current","periodic" to "Periodic · no ongoing notification","manual" to "Manual")){mode->val p=prefs.withBackgroundUpdateMode(mode);model.launch{model.preferences(p);background(p)}}
+                            Text(when(backgroundUpdateMode(prefs)){"live"->"Checks when you turn on the screen, every few minutes while it is on, and about every 15 to 30 minutes in your pocket. Short outages are retried quietly. Android shows a silent ongoing notification.";"periodic"->"Android runs a check about every 15 minutes when it suits the battery, so widgets can lag behind. No ongoing notification.";else->"Open Field Notes or tap a widget's update status to sync. Saved reminders remain scheduled."})
                             SecondaryButton(onClick=device.batterySettings){Text("Background battery settings")}
                         }
                         Text("While open, Field Notes checks every 3 seconds and checks immediately when you return. Pause to work offline.",style=MaterialTheme.typography.bodySmall)

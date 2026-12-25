@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -108,10 +107,11 @@ private val MenuItemShape = RoundedCornerShape(10.dp)
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    short: Boolean = false,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     SecondaryButton(onClick = onClick, modifier = modifier.semantics { stateDescription = if (expanded) "Open" else "Closed" }, enabled = enabled) {
-        Text(buildAnnotatedString { withStyle(SpanStyle(color = muted, fontWeight = FontWeight.Normal)) { append("$label: ") }; append(value) },
+        Text(buildAnnotatedString { if (!short) withStyle(SpanStyle(color = muted, fontWeight = FontWeight.Normal)) { append("$label: ") }; append(value) },
             Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(6.dp)); Chevron(expanded)
     }
@@ -136,15 +136,14 @@ private val MenuItemShape = RoundedCornerShape(10.dp)
 @Composable internal fun ViewSwitcher(options: List<String>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().height(ControlHeight).border(1.dp, scheme.outlineVariant, ControlShape)
-            .background(scheme.surface, ControlShape).padding(3.dp).selectableGroup(),
+        modifier.fillMaxWidth().height(ControlHeight).background(controlTone(), ControlShape).padding(3.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (option in options) {
             val on = option == selected
             Box(
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
-                    .background(if (on) scheme.primaryContainer else scheme.surface)
+                    .then(if (on) Modifier.background(scheme.primaryContainer) else Modifier)
                     .selectable(on, role = Role.Tab) { onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {

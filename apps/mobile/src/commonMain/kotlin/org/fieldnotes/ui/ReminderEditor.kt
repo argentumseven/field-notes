@@ -27,7 +27,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
     var expanded by rememberSaveable { mutableStateOf(settings.flat) }
     var addMenu by remember { mutableStateOf(false) }
     var soundFor by remember { mutableStateOf<String?>(null) }
-    OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         if(!settings.flat)ExpandButton("Reminders · ${value.alerts.size}"+(if(value.repeat!=null||value.interval!=null)" + recurring" else ""),expanded,{expanded=!expanded},Modifier.fillMaxWidth())
         if(expanded) {
             if(settings.advanced)ReminderAudienceEditor(settings)
@@ -51,7 +51,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 Row(verticalAlignment=Alignment.CenterVertically){Switch(value.interval!=null,{enabled->emit(value.copy(interval=if(enabled)ReminderInterval(newId(),volume=100,anchor_at=Clock.System.now().epochSeconds,zone=TimeZone.currentSystemDefault().id)else null,repeat=if(enabled)null else value.repeat))},modifier=Modifier.semantics{contentDescription="Repeat every interval"});Text("Repeat every",Modifier.padding(start=8.dp))}
                 value.interval?.let {rule->
                     var amount by rememberSaveable(rule.id,rule.unit){mutableStateOf(rule.amount.toString())}
-                    OutlinedTextField(amount,{amount=it.take(7);emit(value.copy(interval=rule.copy(amount=it.toIntOrNull() ?: 0)))},label={Text("Repeat interval")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                    InputField(amount,{amount=it.take(7);emit(value.copy(interval=rule.copy(amount=it.toIntOrNull() ?: 0)))},label={Text("Repeat interval")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){for((unit,label) in reminderTimeUnits)ChoiceChip(rule.unit==unit,{emit(value.copy(interval=rule.copy(unit=unit,amount=rule.amount.coerceIn(1,reminderTimeLimits.getValue(unit)))))},{Text(label)})}
                     Text("First nudge one interval after saving. After a missed period, only one catch-up nudge is delivered. Months and years keep the original day where possible.",style=MaterialTheme.typography.bodySmall)
                     Text("${rule.importance.replaceFirstChar{it.uppercase()}} · ${rule.amount} ${rule.unit}",style=MaterialTheme.typography.labelMedium)
@@ -75,7 +75,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 TimeField("Until",rule.until,use24Hour){emit(value.copy(repeat=rule.copy(until=it)))}
                 var hours by rememberSaveable(rule.id){mutableStateOf(rule.every_minutes>=60&&rule.every_minutes%60==0)}
                 var interval by rememberSaveable(rule.id){mutableStateOf((if(hours)rule.every_minutes/60 else rule.every_minutes).toString())}
-                OutlinedTextField(interval,{interval=it.take(4);emit(value.copy(repeat=rule.copy(every_minutes=(it.toIntOrNull() ?: 0)*(if(hours)60 else 1))))},label={Text("Repeat every")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
+                InputField(interval,{interval=it.take(4);emit(value.copy(repeat=rule.copy(every_minutes=(it.toIntOrNull() ?: 0)*(if(hours)60 else 1))))},label={Text("Repeat every")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) { for(h in listOf(false,true))ChoiceChip(hours==h,{
                     hours=h;val next=if(h)(rule.every_minutes/60).coerceAtLeast(1) else rule.every_minutes.coerceAtLeast(1);interval=next.toString();emit(value.copy(repeat=rule.copy(every_minutes=next*(if(h)60 else 1))))
                 },{Text(if(h)"Hours" else "Minutes")}) }

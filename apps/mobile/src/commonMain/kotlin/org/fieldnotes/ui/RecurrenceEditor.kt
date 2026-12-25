@@ -17,7 +17,7 @@ import org.fieldnotes.domain.*
     var custom by rememberSaveable { mutableStateOf(repeatPreset(value)=="custom") }
     var customUnit by rememberSaveable { mutableStateOf(if(value?.frequency=="monthly"&&value.interval>0&&value.interval%12==0)"yearly" else value?.frequency ?: "weekly") }
     val preset=if(custom&&value!=null)"custom" else repeatPreset(value)
-    OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Repeating event",style=MaterialTheme.typography.titleSmall)
         ViewChoice("Repeat",preset,listOf("none" to "Does not repeat","daily" to "Every day","alternate" to "Every other day","weekdays" to "Weekdays","weekly" to "Weekly · choose days","fortnightly" to "Alternate weeks","monthly" to "Monthly","yearly" to "Every year","dates" to "Choose individual dates","custom" to "Custom interval"),enabled){key->
             custom=key=="custom"
@@ -30,7 +30,7 @@ import org.fieldnotes.domain.*
                 ViewChoice("Repeat every",unit,listOf("daily" to "Days","weekly" to "Weeks","monthly" to "Months","yearly" to "Years","dates" to "Individual dates"),enabled){customUnit=it;changed(value.copy(frequency=if(it=="yearly")"monthly" else it,interval=if(it=="yearly")12 else 1))}
                 if(value.frequency!="dates") {
                     val interval=if(unit=="yearly")value.interval/12 else value.interval
-                    OutlinedTextField(interval.takeIf { it>0 }?.toString() ?: "",{if(it.length<=3&&it.all(Char::isDigit))changed(value.copy(interval=(it.toIntOrNull() ?: 0)*(if(unit=="yearly")12 else 1)))},label={Text("Every ${when(unit){"daily"->"days";"weekly"->"weeks";"yearly"->"years";else->"months"}}")},supportingText={Text(if(unit=="yearly")"1–30 years" else "1–365")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth(),enabled=enabled)
+                    InputField(interval.takeIf { it>0 }?.toString() ?: "",{if(it.length<=3&&it.all(Char::isDigit))changed(value.copy(interval=(it.toIntOrNull() ?: 0)*(if(unit=="yearly")12 else 1)))},label={Text("Every ${when(unit){"daily"->"days";"weekly"->"weeks";"yearly"->"years";else->"months"}}")},supportingText={Text(if(unit=="yearly")"1–30 years" else "1–365")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth(),enabled=enabled)
                 }
             }
             if(value.frequency=="weekly")FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)) { for(n in listOf(7,1,2,3,4,5,6))ChoiceChip(n in value.weekdays,{changed(value.copy(weekdays=if(n in value.weekdays)value.weekdays-n else (value.weekdays+n).sorted()))},{Text(DayOfWeek.entries[n-1].name.take(3).lowercase().replaceFirstChar { it.uppercase() })},enabled=enabled) }

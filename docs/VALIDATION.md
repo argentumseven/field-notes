@@ -5,8 +5,9 @@
 Web, server and documentation changes on top of 0.12.0. The source is bumped to
 0.12.1 / Android code 32, because the upgrader refuses same-version
 replacements and every server bundle must carry the APK of exactly its version.
-The Android source changes only its version. Upgrades from an installed 0.12.1
-are allowed.
+The first pass (2026-12-06) changed only the version in the Android source; the
+second pass below (2026-12-25) changes the app itself. Upgrades from an installed
+0.12.1 are allowed.
 
 Not released:
 - No signed 0.12.1 APK, GitHub release or Linux bundle exists yet.
@@ -113,6 +114,71 @@ Not done:
 - No physical phone or GrapheneOS check.
 - Android meal screens still add to the first Groceries-type list in
   alphabetical order and do not offer a list choice.
+
+### Second pass: phone look, sign-in page, quiet background updates — 2026-12-25
+
+Reported from use: white borders around phone buttons, a tall bar at the top, a
+notification that kept reporting a briefly unreachable tunnel, and widgets that
+stayed out of date.
+
+What changed:
+- **Phone look.** Buttons, menus and cards use tones instead of outlines. One slim
+  bar with the page name and sync state slides away while reading down. The
+  slide-out menu stays. System bars follow the app's theme.
+- **Phone workflow.** Task and note editors show an "unsaved" bar with Save.
+  Removing a comment or image, discarding a draft and signing out ask first.
+  Retained changes are described in words instead of raw data. Back returns to the
+  Calendar before leaving the app. Overdue dates are marked. Times on Meals and the
+  day view follow the phone's 12- or 24-hour setting.
+- **Web sign-in** is rebuilt: clear errors for a wrong password, an unreachable
+  server and rate limiting, a show-password button, and a busy state. At phone
+  width the navigation folds behind a menu button. The time warning can be
+  dismissed until it changes.
+- **Quiet background updates, watchdog and battery schedule.** See
+  [LIVE-UPDATES.md](LIVE-UPDATES.md#background-updates-and-widgets).
+
+Causes found in the background code:
+- The tunnel's session clock (Go's monotonic clock) stops while a phone sleeps.
+  After waking, the app used a session the server had already dropped, so the first
+  check timed out. That is read from the WireGuard and Go sources, not measured on
+  a phone.
+- Every failed check was saved and shown as "Needs attention".
+- The service waited with an ordinary timer, which also stops during sleep, so a
+  five-minute wait could last hours.
+- Nothing brought back a stopped service except a restart or opening the app.
+- The widget showed the age of the last change, drawn once, not the time of the
+  last check.
+
+Verification (automated, this container):
+- Kotlin host tests: 214 passed, 0 failed. New `BackgroundUpdateTest` covers a brief
+  outage, a long outage, a failed server identity, complaints saved by older
+  versions, reopening a session after sleep, network changes, pausing during a
+  check, and simulated nights: 16 to 19 checks in eight hours asleep, at most 8 with
+  Battery Saver. New `AppShellTest` drives the whole phone app on synthetic data,
+  including that no control draws a border.
+- `scripts/test-native-client.mjs`: the real JNI adapter, WireGuard, TLS and Rust
+  server. It now also reopens an idle session without a failed check and reports an
+  untrusted certificate as a fault. Sleep is simulated by moving the app's clock.
+- Debug APK built; Android lint, 16 KiB alignment, manifest and native library
+  checks passed. Lint reported nothing in the new background code.
+- Browser suite (headless Chromium): 50 of 50. New `login.browser.test.mjs`; the
+  sidebar tests cover the folded phone menu.
+- `npm test`: 145 of 145. `cargo test`: 30 of 30. Go transport tests passed.
+- Python: 142 of 142 as an ordinary user with umask 077; 12 of them refuse to run
+  as root.
+- Web pages at 1440 and 390 px and the phone screens were reviewed from captures in
+  light and dark. This is a visual check, not an assertion.
+
+Not done:
+- No emulator (no `/dev/kvm` here) and **no physical phone or GrapheneOS check**.
+  Alarm timing in Doze, restarting the service from the background, widget redraws
+  in a real launcher and battery use are therefore not verified. The device tests
+  compile but were not run.
+- No signed release APK.
+- To check on a phone: leave it asleep for two hours, turn the screen on and watch
+  the widget's "Checked" time move to now within a few seconds; switch Wi-Fi off
+  and on and confirm the notification text does not change; compare battery use
+  over a day.
 
 ## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — released 2026-12-05
 

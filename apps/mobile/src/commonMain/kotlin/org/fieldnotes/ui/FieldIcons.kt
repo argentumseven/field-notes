@@ -74,6 +74,8 @@ internal object FieldIcons {
     }
     val CheckCircle = icon("CheckCircle") { circle(12f, 12f, 8.5f); moveTo(8.3f, 12.3f); lineTo(10.8f, 14.8f); lineTo(15.8f, 9.5f) }
     val Check = icon("Check") { moveTo(5.5f, 12.5f); lineTo(10f, 17f); lineTo(18.5f, 7.5f) }
+    val Eye = icon("Eye") { eye(); circle(12f, 12f, 2.8f) }
+    val EyeOff = icon("EyeOff") { eye(); circle(12f, 12f, 2.8f); moveTo(4.5f, 4.5f); lineTo(19.5f, 19.5f) }
     val ChevronDown = icon("ChevronDown") { moveTo(6.5f, 9.5f); lineTo(12f, 15f); lineTo(17.5f, 9.5f) }
     val ChevronLeft = icon("ChevronLeft") { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
     val ChevronRight = icon("ChevronRight") { moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f) }
@@ -114,6 +116,9 @@ internal object FieldIcons {
         moveTo(6.5f, 5f); horizontalLineTo(17.5f); quadTo(20f, 5f, 20f, 7.5f); verticalLineTo(17.5f); quadTo(20f, 20f, 17.5f, 20f)
         horizontalLineTo(6.5f); quadTo(4f, 20f, 4f, 17.5f); verticalLineTo(7.5f); quadTo(4f, 5f, 6.5f, 5f); close()
         moveTo(4f, 10f); horizontalLineTo(20f); moveTo(8.5f, 3.5f); verticalLineTo(6.5f); moveTo(15.5f, 3.5f); verticalLineTo(6.5f)
+    }
+    private fun PathBuilder.eye() {
+        moveTo(2.8f, 12f); quadTo(6.5f, 5.8f, 12f, 5.8f); quadTo(17.5f, 5.8f, 21.2f, 12f); quadTo(17.5f, 18.2f, 12f, 18.2f); quadTo(6.5f, 18.2f, 2.8f, 12f); close()
     }
     private fun PathBuilder.person() {
         circle(12f, 8.5f, 3.5f); moveTo(5f, 20f); quadTo(5f, 14.5f, 12f, 14.5f); quadTo(19f, 14.5f, 19f, 20f)

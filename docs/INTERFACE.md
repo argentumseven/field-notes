@@ -1,8 +1,8 @@
 # Interface
 
-Compact charcoal/paper, teal accents, quiet task rows, and a plain page glyph.
+Tonal surfaces with one periwinkle accent, quiet task rows and the planner mark.
 Use system fonts and functional icons, with no decorative art or runtime assets.
-The selected direction replaces the earlier blue/violet card-heavy prototype.
+[DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) holds the visual rules.
 
 The browser sidebar and Android workspace drawer expose Inbox, Focus, Tasks,
 Assignments, Calendar, Notes and Collections, followed by My tasks, Unassigned,
@@ -23,6 +23,21 @@ compatibility, without a confusing Collection selector in the interface.
 Tasks can move to Inbox or either kind of collection using Keep in. Nonempty
 collections cannot be deleted. Android keeps Focus / Tasks / Calendar in its
 bottom bar for frequent access; Browse workspace opens the full navigation.
+
+Pages start at the top of the screen. Android has one 56 dp bar with the menu
+button, page name and sync state; it slides away while reading down and returns
+on scroll up. There is no separate brand bar or second page heading. Sync now is
+in the workspace menu. Back closes the drawer, then returns to Calendar, then
+leaves the app. At 600 px and below the web page folds its whole navigation
+behind a menu button; opening it pushes the page down, and choosing a page or
+pressing Escape folds it again. Wider windows keep the sidebar.
+
+Sign-in is one card with one main action on both platforms. Passwords can be
+shown and hidden. A failed attempt keeps the user name, explains itself above the
+fields and never blames the password for a server that cannot be reached. The
+LAN page keeps the Android download below the form, with verification files
+folded inside "Verify your download". The phone says when retained changes are
+waiting before sign-in.
 
 Focus explains its ranking;
 Tasks keeps every state visible; Calendar separates planned/due days from events.
@@ -47,9 +62,12 @@ launcher disclosure. Widget taps open the credential-locked app. Camera access
 is scoped to the offline QR scanner; paste and invitation links allow devices
 without a camera. System bar/lock/scanner colors follow the same app theme.
 
-Actions use visible button surfaces and borders in both themes. Primary actions
-are filled teal; secondary actions are outlined; destructive actions use an error
-border or fill and explicit confirmation. Do not make actions look like body text.
+Actions use visible button surfaces without frames in both themes. Primary
+actions are filled with the accent; secondary actions are tonal; destructive
+actions use an error tint or fill and explicit confirmation, including signing
+out, removing a comment or image, and discarding a draft on Android. Do not make
+actions look like body text. An open task or note with unsent edits keeps a Save
+bar in reach.
 Android secondary buttons are at least 48 dp high, settings actions align to the
 full width, and Settings keeps Close visible above its scrolling content.
 Home-widget open/refresh actions also have visible button surfaces.

@@ -28,7 +28,7 @@ import androidx.compose.ui.window.DialogProperties
         val focus=LocalFocusManager.current
         val keyboardOpen=WindowInsets.ime.getBottom(LocalDensity.current)>0
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=Alignment.Center) {
-            Surface(modifier.padding(16.dp).widthIn(max=640.dp).fillMaxWidth().heightIn(max=(maxHeight-32.dp).coerceAtLeast(120.dp)),shape=MaterialTheme.shapes.large,tonalElevation=6.dp) {
+            Surface(modifier.padding(16.dp).widthIn(max=640.dp).fillMaxWidth().heightIn(max=(maxHeight-32.dp).coerceAtLeast(120.dp)),shape=MaterialTheme.shapes.large,color=panelColor(0),contentColor=MaterialTheme.colorScheme.onSurface) { InPanel {
                 Column {
                     if(title!=null)Box(Modifier.fillMaxWidth().padding(20.dp)){ProvideTextStyle(MaterialTheme.typography.titleLarge){title()}}
                     if(text!=null)Box(Modifier.fillMaxWidth().weight(1f,fill=false).padding(horizontal=20.dp)){text()}
@@ -38,7 +38,7 @@ import androidx.compose.ui.window.DialogProperties
                         dismissButton?.invoke();confirmButton()
                     }
                 }
-            }
+            } }
         }
     }
 }

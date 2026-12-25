@@ -50,7 +50,7 @@ internal suspend fun addMealGroceries(model:Workspace,state:WorkspaceState,items
 /** Meals page: a tonal summary of what the next week needs. */
 @Composable internal fun MealShoppingCard(state:WorkspaceState,openList:(String)->Unit) {
     val summary=remember(state.cache){mealSummary(state)}
-    ElevatedCard(Modifier.fillMaxWidth(),colors=CardDefaults.elevatedCardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer.copy(alpha=0.55f))) {
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer.copy(alpha=0.55f))) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Shopping · next 7 days",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
             if(summary.items.isEmpty())Text("Add ingredients to a meal or link a recipe. Anything missing from your grocery list shows here.",style=MaterialTheme.typography.bodySmall)

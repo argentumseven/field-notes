@@ -13,7 +13,7 @@ import org.fieldnotes.domain.*
 
 @Composable internal fun DataTransferCard(cache:Cache,device:DeviceActions) {
     var open by remember { mutableStateOf(false) }
-    OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Export & import",style=MaterialTheme.typography.titleMedium)
         Text("Encrypted content files you can open on your phone or in the web manager. Existing items and pairings are kept.",style=MaterialTheme.typography.bodySmall)
         SecondaryButton(onClick={open=true}){Text("Manage content files")}
@@ -33,8 +33,9 @@ import org.fieldnotes.domain.*
         Text("Includes this phone’s cached planner, images and retained offline changes. Missing images must be retrieved before the file can finish. Use the server for a full current household export.",style=MaterialTheme.typography.bodySmall)
         SecondaryButton(onClick={exporting=!exporting},enabled=!state.busy&&cache.snapshot!=null){Text("Export content…")}
         if(exporting){
-            OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),label={Text("Export passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
-            OutlinedTextField(confirm,{confirm=it},Modifier.fillMaxWidth(),label={Text("Confirm passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+            PasswordField(password,{password=it},"Export passphrase",last=false)
+            PasswordField(confirm,{confirm=it},"Confirm passphrase")
+            if(confirm.isNotEmpty()&&password!=confirm)Text("The two passphrases do not match yet.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             Text("At least 12 characters. Keep this passphrase: the server cannot recover the exported file.",style=MaterialTheme.typography.bodySmall)
             PrimaryButton(shape=ControlShape,onClick={device.exportData(password);password="";confirm="";exporting=false},enabled=!state.busy&&password==confirm&&password.encodeToByteArray().size in 12..256){Text("Choose where to save")}
         }
@@ -43,7 +44,7 @@ import org.fieldnotes.domain.*
         SecondaryButton(onClick=device.chooseImport,enabled=!state.busy&&writable){Text("Choose encrypted file…")}
         if(state.fileName.isNotEmpty())Text(state.fileName,style=MaterialTheme.typography.labelLarge)
         if(state.fileName.isNotEmpty()&&state.preview==null){
-            OutlinedTextField(importPassword,{importPassword=it},Modifier.fillMaxWidth(),label={Text("Archive passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+            PasswordField(importPassword,{importPassword=it},"Archive passphrase")
             PrimaryButton(shape=ControlShape,onClick={device.previewImport(importPassword);importPassword=""},enabled=!state.busy&&importPassword.isNotEmpty()){Text("Unlock and preview")}
         }
         state.preview?.let{preview->
@@ -51,7 +52,7 @@ import org.fieldnotes.domain.*
             for(raw in preview["people"]!!.jsonArray){val person=raw.jsonObject;var target by remember(person.text("id")){mutableStateOf(person.text("target"))};ViewChoice("Archived ${person.text("name")} →",target,cache.people.filter{it.can_assign}.map{it.id to it.name},enabled=!state.busy){target=it;device.mapImportPerson(person.text("id"),it)}}
             if(preview.number("new_categories")>0){
                 Text("${preview.number("new_categories")} missing category definitions will be imported. Existing categories keep their names and archive settings.")
-                OutlinedTextField(adminPassword,{adminPassword=it},Modifier.fillMaxWidth(),label={Text("Administrator password")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+                PasswordField(adminPassword,{adminPassword=it},"Administrator password")
             }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 SecondaryButton(onClick=device.reviewImport,enabled=!state.busy){Text("Review again")}
@@ -66,7 +67,7 @@ import org.fieldnotes.domain.*
         for(item in recovered){
             val payload=item["payload"]?.jsonObject?:continue;val record=payload["record"] as? JsonObject;val command=payload["command"] as? JsonObject
             val data=JsonObject((record?.get("data") as? JsonObject).orEmpty()+(command?.get("data") as? JsonObject).orEmpty());val kind=record?.text("kind")?.takeIf{it.isNotBlank()}?:command?.text("action")?.substringBefore('.')?:"note"
-            OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Panel(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(item.text("title","Recovered change"),style=MaterialTheme.typography.titleSmall)
                 payload.text("reason").takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
                 for(key in listOf("body","notes","quantity","store","link_url","price"))data.text(key).takeIf{it.isNotBlank()}?.let{Text(if(key in setOf("body","notes"))it else "$key: $it",style=MaterialTheme.typography.bodySmall)}

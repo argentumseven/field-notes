@@ -38,13 +38,13 @@ import org.fieldnotes.domain.*
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             SecondaryButton(onClick={amount=((count ?:0)-1).coerceAtLeast(0).toString()}){Text("−")}
-            OutlinedTextField(amount,{amount=it.take(8)},label={Text(if(after)"Amount after"else"Amount before")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
+            InputField(amount,{amount=it.take(8)},label={Text(if(after)"Amount after"else"Amount before")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
             SecondaryButton(onClick={amount=((count ?:0)+1).coerceAtMost(maximum).toString()}){Text("+")}
         }
         ViewChoice("Time unit",unit,choices){unit=it;amount=(amount.toIntOrNull() ?:0).coerceAtMost(if(calendarDay)if(it=="weeks")522 else 3660 else reminderTimeLimits.getValue(it)).toString()}
         if(calendarDay)TimeField("At",clock,use24Hour){clock=it}
         Text(if(calendarDay)"Uses the event’s first day at your chosen local time, including all-day events."else"Months and years follow calendar dates. Other units count elapsed time.",style=MaterialTheme.typography.bodySmall)
-        if(afterTiming)OutlinedTextField(label,{label=it.take(120)},label={Text("Reminder label · optional")},placeholder={Text("e.g. Start the rice")},modifier=Modifier.fillMaxWidth())
+        if(afterTiming)InputField(label,{label=it.take(120)},label={Text("Reminder label · optional")},placeholder={Text("e.g. Start the rice")},modifier=Modifier.fillMaxWidth())
         if(!valid)Text("Choose a whole number from 0 to $maximum.",color=MaterialTheme.colorScheme.error)
     }},confirmButton={PrimaryButton(shape=ControlShape,enabled=valid,onClick={
         val zone=initial.after_start?.zone ?: originalDay?.zone ?:initial.lead_time?.zone ?:TimeZone.currentSystemDefault().id

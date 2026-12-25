@@ -61,7 +61,7 @@ import org.fieldnotes.domain.*
         title = { Text("Add task") },
         text = {
             ScrollableColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(title, { title = it.take(240) }, label = { Text("Task title · dates optional") }, enabled = !busy)
+                InputField(title, { title = it.take(240) }, Modifier.fillMaxWidth(), label = { Text("Task title · dates optional") }, enabled = !busy)
                 Box {
                     PickerButton("Assigned to", if (assignee.isBlank()) "Everyone" else personName(state.cache, assignee), personMenu, { personMenu = true }, enabled = !busy && state.cache.people.isNotEmpty())
                     FieldMenu(personMenu, { personMenu = false }) {
@@ -76,7 +76,7 @@ import org.fieldnotes.domain.*
                 val categoryContext=itemContext(obj("category" to category.j()),categoryParent)
                 if(state.cache.supportsPlannerV3()&&!(categoryParent?.kind=="list"&&categoryContext.scoped))CategoryPicker(category,!busy,cache=state.cache){category=it;ownCategory=true}
                 if(state.cache.supportsItemContexts())ItemCategoryPicker(categoryContext,itemCategory,!busy){itemCategory=it}
-                OutlinedTextField(notes,{notes=it.take(16384)},label={Text("Notes")},minLines=2,enabled=!busy,modifier=Modifier.fillMaxWidth())
+                InputField(notes,{notes=it.take(16384)},label={Text("Notes")},minLines=2,enabled=!busy,modifier=Modifier.fillMaxWidth())
                 Text("Priority",style=MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){for(p in 1..4)ChoiceChip(priority==p,{priority=p},{Text(priorityName(p))},enabled=!busy)}
                 DateField("Due date · optional",due,!busy){due=it}

@@ -1,5 +1,8 @@
 package org.fieldnotes.ui
 
+/** The phone's 12- or 24-hour setting, for times shown deep inside a screen. */
+internal val LocalUse24Hour=androidx.compose.runtime.staticCompositionLocalOf{false}
+
 /** OS-owned actions stay outside the shared planner and its transport. */
 data class DeviceActions(
     val transfer:org.fieldnotes.domain.TransferUi=org.fieldnotes.domain.TransferUi(),

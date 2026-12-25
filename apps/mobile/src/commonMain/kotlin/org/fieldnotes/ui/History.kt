@@ -68,7 +68,7 @@ import org.fieldnotes.domain.*
                 }
                 if(projectTarget!=null){Text("Project activity · $projectTitle");SecondaryButton(onClick=allHistory){Text("All household history")}}
                 if(cache.supportsRecovery()){RecoveryPendingCard(model,state);SecondaryButton(onClick={recoveryTarget="";recoveryTitle="Content checkpoints"}){Text("Content checkpoints")}}
-                OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth().testTag("history-search").onFocusChanged {if(it.isFocused)expanded=false},label={Text("Search titles, people and change details")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus()}))
+                InputField(query,{query=it.take(100)},Modifier.fillMaxWidth().testTag("history-search").onFocusChanged {if(it.isFocused)expanded=false},label={Text("Search titles, people and change details")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus()}))
                 FlowRow(Modifier.padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     ExpandButton("Filters",expanded,{focus.clearFocus();expanded=!expanded})
                     ViewChoice("Action",action,listOf("" to "All changes","added" to "Added","changed" to "Changed","removed" to "Removed")){action=it}
@@ -83,7 +83,7 @@ import org.fieldnotes.domain.*
                     DateField("From day",from){from=it};DateField("Through day",to){to=it}
                 }
                 if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical=6.dp))
-                problem?.let { message->OutlinedCard(Modifier.fillMaxWidth().padding(vertical=8.dp)){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                problem?.let { message->Panel(Modifier.fillMaxWidth().padding(vertical=8.dp)){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("History needs attention",style=MaterialTheme.typography.titleSmall)
                     Text(message,style=MaterialTheme.typography.bodySmall)
                     SecondaryButton(onClick={reload++},enabled=!loading){Text("Try history again")}
@@ -107,7 +107,7 @@ import org.fieldnotes.domain.*
 @Composable private fun HistoryCard(entry:HistoryEntry,zone:TimeZone,use24Hour:Boolean,open:(()->Unit)?,versions:(()->Unit)?=null) {
     var expanded by rememberSaveable(entry.sequence){mutableStateOf(false)}
     val tint=when(entry.group){"removed"->MaterialTheme.colorScheme.errorContainer;"added"->MaterialTheme.colorScheme.secondaryContainer;else->MaterialTheme.colorScheme.surfaceVariant}
-    OutlinedCard(Modifier.fillMaxWidth().testTag("history-entry-${entry.sequence}")) {
+    Panel(Modifier.fillMaxWidth().testTag("history-entry-${entry.sequence}")) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Surface(color=tint,shape=MaterialTheme.shapes.small){Text(entry.verb,Modifier.padding(horizontal=9.dp,vertical=4.dp),style=MaterialTheme.typography.labelMedium)}

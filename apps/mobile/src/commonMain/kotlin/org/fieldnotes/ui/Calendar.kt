@@ -55,17 +55,20 @@ import org.fieldnotes.domain.*
     VisibleLazyColumn(Modifier.fillMaxSize().testTag("calendar-content"),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp),state=scroll) {
         item("workspace-header"){header()}
         item("calendar-controls"){Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-    Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f)){Text(if(view=="Month")selected.month.name.lowercase().replaceFirstChar { it.uppercase() }+" ${selected.year}" else selected.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() },style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary);Text(friendlyDate(selected),style=MaterialTheme.typography.titleLarge)}
         IconControl(shape=ControlShape,onClick={selectDate(if(view=="Month")month.minus(1,DateTimeUnit.MONTH).toString() else selected.minus(if(view=="Week")7 else 1,DateTimeUnit.DAY).toString())}){Icon(FieldIcons.ChevronLeft,"Previous ${if(view=="Month")"month" else if(view=="Week")"week" else "day"}")}
         IconControl(shape=ControlShape,onClick={selectDate(if(view=="Month")month.plus(1,DateTimeUnit.MONTH).toString() else selected.plus(if(view=="Week")7 else 1,DateTimeUnit.DAY).toString())}){Icon(FieldIcons.ChevronRight,"Next ${if(view=="Month")"month" else if(view=="Week")"week" else "day"}")}
     }
     ViewSwitcher(listOf("Day","Week","Month","Agenda"),view,Modifier.padding(bottom=8.dp)){selectView(it)}
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){ExpandButton("Calendar options",calendarOptions,{calendarOptions=!calendarOptions});SecondaryButton(onClick={selectDate(today.toString())}){Text("Today")}}
+    // One row; Today joins it only on another day, after the controls that never move.
+    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        ExpandButton("Calendar options",calendarOptions,{calendarOptions=!calendarOptions});
+        newEvent?.let {create->PrimaryButton(onClick=create,modifier=Modifier.testTag("calendar-new-event")){Text(if(mealsOnly)"Plan food"else"New event")}}
+        if(selected!=today)SecondaryButton(onClick={selectDate(today.toString())}){Text("Today")}
+    }
     if(calendarOptions&&!mealsOnly&&mealChange!=null)Row(verticalAlignment=Alignment.CenterVertically){Switch(showMeals,mealChange,modifier=Modifier.semantics{contentDescription="Show meals in calendar"});Text("Show meals",Modifier.padding(start=8.dp))}
     if(calendarOptions)Row(verticalAlignment=Alignment.CenterVertically){Switch(federalHolidays,holidayChange,modifier=Modifier.semantics{contentDescription="Show US federal holidays"});Text("US federal holidays")}
-
-            newEvent?.let {create->PrimaryButton(shape=ControlShape,onClick=create,modifier=Modifier.testTag("calendar-new-event")){Text(if(mealsOnly)"Plan food"else"New event")}}
         }}
         item("calendar-days"){Column {
     if(view=="Month") {
@@ -85,7 +88,7 @@ import org.fieldnotes.domain.*
     } else if(view!="Week") {
         Row(Modifier.padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {for(i in 0..6){
             val date=weekStart.plus(i,DateTimeUnit.DAY)
-            FilledTonalButton(shape=ControlShape,onClick={selectDate(date.toString())},modifier=Modifier.weight(1f).testTag("calendar-day-$date"),contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(date==selected)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)){
+            FilledTonalButton(shape=ControlShape,onClick={selectDate(date.toString())},modifier=Modifier.weight(1f).testTag("calendar-day-$date"),contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(date==selected)MaterialTheme.colorScheme.primaryContainer else controlTone(),contentColor=if(date==selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)){
                 Column(horizontalAlignment=Alignment.CenterHorizontally){Text(date.dayOfWeek.name.take(2),style=MaterialTheme.typography.labelSmall);Text(date.dayOfMonth.toString())}
             }
         }}
@@ -95,17 +98,17 @@ import org.fieldnotes.domain.*
         if(view=="Day") {
             item("floating-items") {
                 val floating=entries.filter { it.startsAt==null||it.windowLabel!=null }
-                if(floating.isNotEmpty())Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){floating.forEach {entry->AssistChip(modifier=Modifier.heightIn(min=ControlHeight),shape=ControlShape,onClick={open(entry.record.id)},label={Text(entry.record.data.text("title")+" · "+(entry.windowLabel ?: entry.labels.joinToString(" · ")))})}}
-                Text("Scroll the day · tap a time to add an event",style=MaterialTheme.typography.labelSmall)
-                SecondaryButton(onClick={
+                if(floating.isNotEmpty())Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){floating.forEach {entry->AssistChip(modifier=Modifier.heightIn(min=ControlHeight),shape=ControlShape,border=null,colors=AssistChipDefaults.assistChipColors(containerColor=controlTone()),onClick={open(entry.record.id)},label={Text(entry.record.data.text("title")+" · "+(entry.windowLabel ?: entry.labels.joinToString(" · ")))})}}
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Text("Tap a time to add an event",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                QuietButton(onClick={
                     val now=Clock.System.now();val minute=if(selected==now.toLocalDateTime(zone).date)((now-selected.atStartOfDayIn(zone)).inWholeMinutes-30).coerceAtLeast(0)else 7*60L
                     scope.launch{scroll.scrollToItem(4,with(density){(minute/60f*56).dp.roundToPx()})}
-                }){Text(if(selected==today)"Jump to current time"else"Jump to morning")}
+                }){Text(if(selected==today)"Jump to current time"else"Jump to morning")}}
             }
             item("day-timeline"){DayTimeline(records,selected,zone,createAt,open)}
         } else if(view=="Week") {
         for(i in 0..6){val day=weekStart.plus(i,DateTimeUnit.DAY);val items=calendarEntries(records,day,zone);val start=day.atStartOfDayIn(zone).epochSeconds;val end=day.plus(1,DateTimeUnit.DAY).atStartOfDayIn(zone).epochSeconds
-            item(day.toString()){OutlinedCard(onClick={selectDate(day.toString());selectView("Day")},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            item(day.toString()){Panel(onClick={selectDate(day.toString());selectView("Day")},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
                 Row(Modifier.fillMaxWidth()){Text(day.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }+" · ${day.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }} ${day.dayOfMonth}",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall);Text("Open day ›",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)}
                 LinearProgressIndicator(progress={occupiedFraction(records,start,end,zone).toFloat()},modifier=Modifier.fillMaxWidth())
                 if(items.isEmpty())Text("No scheduled items",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -114,8 +117,8 @@ import org.fieldnotes.domain.*
             }}}
         }
         } else {
-        if(entries.isEmpty())item{Text("No scheduled items. Add an event here, or leave tasks undated in Tasks.",Modifier.padding(vertical=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
-        items(entries,key={it.record.id+":"+it.record.data.text("occurrence_date")}){entry->OutlinedCard(onClick={open(entry.record.id)},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){RecordBadges(entry.record);Text(calendarEntryLabel(entry,zone),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge);Text(entry.record.data.text("title"),style=MaterialTheme.typography.titleMedium)}}}
+        if(entries.isEmpty())item{EmptyState(FieldIcons.Calendar,"No scheduled items. Add an event here, or leave tasks undated in Tasks.")}
+        items(entries,key={it.record.id+":"+it.record.data.text("occurrence_date")}){entry->Panel(onClick={open(entry.record.id)},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){RecordBadges(entry.record);Text(calendarEntryLabel(entry,zone),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge);Text(entry.record.data.text("title"),style=MaterialTheme.typography.titleMedium)}}}
         }
     }
 }
@@ -127,14 +130,14 @@ import org.fieldnotes.domain.*
             for(minute in 0 until length step 60) {
                 val time=(start+minute.minutes).toLocalDateTime(zone).time
                 Row(Modifier.offset(y=(minute/60f*56).dp).fillMaxWidth().height(56.dp).testTag("calendar-time-$minute").clickable { createAt(time.toString().take(5)) }) {
-                    Text(friendlyTime(time).replace(":00",""),Modifier.width(gutter).padding(top=4.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(friendlyTime(time,LocalUse24Hour.current).let{if(LocalUse24Hour.current)it else it.replace(":00","")},Modifier.width(gutter).padding(top=4.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     HorizontalDivider(Modifier.padding(top=8.dp),color=MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             for(block in blocks) {
                 val width=(available-8.dp)/block.columns
                 val point=block.until==null;val height=if(point)30.dp else ((block.until!!-block.from).toFloat()/60*56).dp.coerceAtLeast(22.dp)
-                Surface(onClick={open(block.record.id)},modifier=Modifier.offset(x=gutter+width*block.column,y=(block.from/60*56).dp).width(width-4.dp).height(height),shape=androidx.compose.foundation.shape.RoundedCornerShape(8.dp),color=if(point)MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer,border=androidx.compose.foundation.BorderStroke(1.dp,if(point)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+                Surface(onClick={open(block.record.id)},modifier=Modifier.offset(x=gutter+width*block.column,y=(block.from/60*56).dp).width(width-4.dp).height(height),shape=androidx.compose.foundation.shape.RoundedCornerShape(8.dp),color=if(point)MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer,border=if(point)androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.primary)else null) {
                     Column(Modifier.padding(horizontal=7.dp,vertical=3.dp)) { Text((if(point)"◦ " else "")+block.record.data.text("title"),style=MaterialTheme.typography.labelLarge,maxLines=1);if(height>=42.dp)Text(calendarEntryLabel(CalendarEntry(block.record,emptyList(),block.record.data.number("starts_at")),zone),style=MaterialTheme.typography.labelSmall,maxLines=1) }
                 }
             }
@@ -199,7 +202,7 @@ import org.fieldnotes.domain.*
         return keepCookingProgress(data,prepared,zone)
     }
     EditorDialog(onDismissRequest = close, title = { Text(if(record == null) "New calendar event" else "Calendar event") }, text = { ScrollableColumn( verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(title, { title = it.take(240) }, label = { Text("Title") }, enabled = writable)
+        InputField(title, { title = it.take(240) }, Modifier.fillMaxWidth(), label = { Text("Title") }, enabled = writable)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){for(name in listOf("Schedule","Reminders","Details"))ChoiceChip(section==name,{section=name},{Text(name)})}
         if(section=="Schedule"){
         if(state.cache.supportsMeals())ViewChoice("Plan as",mealKind,listOf("" to "Calendar event","dinner" to "Food or occasion","prep" to "Prep session")){mealKind=it}
@@ -243,16 +246,16 @@ import org.fieldnotes.domain.*
                         if(title.isBlank())title=r.data.text("title")
                         MealShopping.lines(r.data.text("ingredients")).takeIf{it.isNotEmpty()}?.let{ingredients=it.take(MealShopping.MAX_INGREDIENTS).joinToString("\n")}
                         if(notes.isBlank())notes=listOf(r.data.text("body"),r.data.text("instructions")).filter{it.isNotBlank()}.joinToString("\n\n").take(16384)}}}
-                    OutlinedTextField(ingredients,{ingredients=it.take(17_000)},label={Text("Ingredients · one per line")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
+                    InputField(ingredients,{ingredients=it.take(17_000)},label={Text("Ingredients · one per line")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
                     Text("Missing ingredients appear in Groceries for the next 7 days. Nothing is added until you tap Add.",style=MaterialTheme.typography.bodySmall)
                 } else {
                     if(recipes.isNotEmpty())ViewChoice("Use recipe",recipe,listOf("" to "Choose a recipe")+recipes.map{it.id to it.data.text("title")}){id->recipe=id;recipes.find{it.id==id}?.let{r->if(title.isBlank())title=r.data.text("title");notes=listOf(r.data.text("body"),r.data.text("ingredients"),r.data.text("instructions")).filter{it.isNotBlank()}.joinToString("\n\n").take(16384)}}
                     Text("Recipe instructions are copied here. Use named reminders such as Start the rice at 30 minutes before dinner; After start can remind you to pack leftovers.",style=MaterialTheme.typography.bodySmall)
                 }
             }
-            if(state.cache.supportsPlannerDetails()||location.isNotBlank())OutlinedTextField(location,{location=it.take(2048)},label={Text("Location")},enabled=writable&&state.cache.supportsPlannerDetails(),modifier=Modifier.fillMaxWidth())
+            if(state.cache.supportsPlannerDetails()||location.isNotBlank())InputField(location,{location=it.take(2048)},label={Text("Location")},enabled=writable&&state.cache.supportsPlannerDetails(),modifier=Modifier.fillMaxWidth())
             if(location.isNotBlank())SecondaryButton(onClick={copyLocation(location)}){Text("Copy location")}
-            OutlinedTextField(notes,{notes=it.take(16384)},label={Text("Notes")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
+            InputField(notes,{notes=it.take(16384)},label={Text("Notes")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
             if(state.cache.supportsPlannerV3())CategoryPicker(category,writable,cache=state.cache){category=it}
         }
         if(record!=null)Text(recordHistory(state.cache,record,zone),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

@@ -10,6 +10,9 @@ consistent. See [INTERFACE.md](INTERFACE.md) for layout and navigation.
 - **Tonal surfaces, not borders.** Raised areas are lighter (dark theme) or
   whiter (light theme). Borders are hairlines and are used only where a person
   is expected to type or choose.
+- **No frames around controls.** Buttons, chips, icon buttons, badges and
+  switchers are tonal fills. A frame remains only on text fields, menus and the
+  focus ring.
 - **One accent.** Periwinkle (`#aebbff` dark, `#4155c2` light) marks the
   primary action and the selected state. Amber means "to buy" or preparation.
   Green means done, have or bought. Red is reserved for destructive actions
@@ -62,6 +65,17 @@ More rules:
 `apps/mobile/.../ui/Buttons.kt` holds the Android wrappers. Do not call
 Material's `Button`, `TextButton`, `OutlinedIconButton` or `FilterChip`
 directly in app screens.
+- `controlTone()` is the shared fill. It is translucent, so a control stays
+  visible on the page, on a card and in a dialog.
+- `IconControl(quiet = true)` drops the fill where an icon stands alone, such as
+  in a top bar or at the end of a row.
+
+`Surfaces.kt` holds the rest:
+- `Panel` is the borderless card. It changes tone when nested.
+- `InputField` is the only text field. It has a soft outline.
+- `PasswordField` adds show and hide.
+- `EmptyState`, `ErrorText`, `UnsavedBar` and `pageBarColors()` cover empty
+  views, problems, unsent edits and top bars.
 
 ## Selected state
 
@@ -82,6 +96,8 @@ The selected state looks the same everywhere: the accent-tinted container
   - optional leading icons, group labels and dividers
 - **Pickers (`PickerButton`):** show "Label: value" as one text node, with
   the label muted, followed by a chevron that turns when the menu is open.
+  Library filters drop the label while their default names the subject ("All
+  categories"), so they fit one row more often.
 - **Expanders (`ExpandButton`):** use the same chevron, turning when expanded,
   instead of typed ▾/▴ characters. They report Expanded or Collapsed to
   accessibility services.
@@ -110,6 +126,8 @@ same icon for Tasks and Lists.
   - Screens are rendered with Compose Desktop at phone size (412×915dp,
     density 2.625) for visual review. These renders are not an Android device
     or emulator.
-  - `PlannerInteractionTest` passes against the restyled components.
+  - `PlannerInteractionTest` and `AppShellTest` pass against the restyled
+    components. `AppShellTest` compares edge pixels with the fill to catch a
+    frame on buttons, chips, icon buttons and cards in both themes.
   - The Android build (androidMain, APK) and physical-device checks are listed
     separately in [VALIDATION.md](VALIDATION.md).

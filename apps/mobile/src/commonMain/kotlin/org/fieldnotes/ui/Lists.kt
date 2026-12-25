@@ -32,7 +32,7 @@ import org.fieldnotes.domain.*
 
 @Composable internal fun CollectionRow(cache:Cache,visible:VisibleRecord,writable:Boolean,open:()->Unit,edit:()->Unit) {
     val record=visible.record
-    OutlinedCard(onClick=open,modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
+    Panel(onClick=open,modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             RecordBadges(record,cache=cache)
             Text(record.data.text("title"),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -69,8 +69,8 @@ import org.fieldnotes.domain.*
     val containedItems=if(record==null)0 else projectRecords(state.cache).count { it.record.id!=record.id&&it.record.data.text("project_id")==record.id }
     val occupied=containedItems>0
     EditorDialog(onDismissRequest=close,title={Text(if(record==null)"New $kind" else "Edit $kind")},text={ScrollableColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(title,{title=it.take(160)},label={Text(if(kind=="list")"List name" else "Project name")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(notes,{notes=it.take(16384)},label={Text("Description")},minLines=2,modifier=Modifier.fillMaxWidth())
+        InputField(title,{title=it.take(160)},label={Text(if(kind=="list")"List name" else "Project name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        InputField(notes,{notes=it.take(16384)},label={Text("Description")},minLines=2,modifier=Modifier.fillMaxWidth())
         if(state.cache.supportsPlannerV3())CategoryPicker(category,cache=state.cache){category=it}
         if(state.cache.supportsProjects()) {
             if(kind=="project") {
@@ -97,7 +97,7 @@ import org.fieldnotes.domain.*
         }
         if(converting) {
             Text("Conversion preview: $affectedItems existing items keep their IDs, notes, categories, attachments and history. "+if(workItems)"They will become work tasks and count toward project progress."else"They will become checklist/reference items and no longer count toward work progress.",style=MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(conversionProof,{conversionProof=it},label={Text("Type CONVERT LIST to confirm")},singleLine=true)
+            InputField(conversionProof,{conversionProof=it},label={Text("Type CONVERT LIST to confirm")},singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(capitalization=androidx.compose.ui.text.input.KeyboardCapitalization.Characters,autoCorrectEnabled=false))
         }
         error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
     }},confirmButton={PrimaryButton(shape=ControlShape,enabled=title.isNotBlank()&&!busy,onClick={busy=true;scope.launch { try {
@@ -144,12 +144,12 @@ import org.fieldnotes.domain.*
     var title by rememberSaveable { mutableStateOf("") };var body by rememberSaveable { mutableStateOf("") };var pinned by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) };var busy by remember { mutableStateOf(false) };val scope=rememberCoroutineScope();val basis=remember { state.cache.snapshot!!.basis }
     EditorDialog(onDismissRequest=close,title={Text(if(recipe)"New recipe" else if(initialRadar)"New reminder note" else "New note")},text={ScrollableColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(title,{title=it.take(240)},label={Text(if(recipe)"Recipe name" else "Note title")},modifier=Modifier.fillMaxWidth())
+        InputField(title,{title=it.take(240)},label={Text(if(recipe)"Recipe name" else "Note title")},modifier=Modifier.fillMaxWidth())
         if(recipe){
-            OutlinedTextField(ingredients,{ingredients=it.take(16384)},label={Text("Ingredients")},minLines=3,modifier=Modifier.fillMaxWidth())
-            OutlinedTextField(instructions,{instructions=it.take(16384)},label={Text("Cooking instructions")},minLines=4,modifier=Modifier.fillMaxWidth())
+            InputField(ingredients,{ingredients=it.take(16384)},label={Text("Ingredients")},minLines=3,modifier=Modifier.fillMaxWidth())
+            InputField(instructions,{instructions=it.take(16384)},label={Text("Cooking instructions")},minLines=4,modifier=Modifier.fillMaxWidth())
         }
-        OutlinedTextField(body,{body=it.take(16384)},label={Text(if(recipe)"Notes · optional" else "Content")},minLines=if(recipe)2 else 6,modifier=Modifier.fillMaxWidth())
+        InputField(body,{body=it.take(16384)},label={Text(if(recipe)"Notes · optional" else "Content")},minLines=if(recipe)2 else 6,modifier=Modifier.fillMaxWidth())
         ExpandButton(if(extra)"Fewer options" else "More options",extra,{extra=!extra},Modifier.fillMaxWidth())
         if(extra){
         if(state.cache.supportsPlannerV3()){CategoryPicker(category,cache=state.cache){category=it};FollowUpControls(onRadar,remindAt,device.use24Hour){radar,at->onRadar=radar;remindAt=at}}
@@ -159,7 +159,7 @@ import org.fieldnotes.domain.*
     }},confirmButton={PrimaryButton(shape=ControlShape,enabled=title.isNotBlank()&&!busy,onClick={busy=true;scope.launch { try { model.enqueue("note.create",model.newId(),JsonObject(obj("title" to title.j(),"body" to body.j(),"pinned" to JsonPrimitive(pinned))+(if(recipe)mapOf("note_type" to "recipe".j(),"ingredients" to ingredients.j(),"instructions" to instructions.j())else emptyMap())+(if(state.cache.supportsPlannerV3())mapOf("category" to category.j(),"on_radar" to JsonPrimitive(onRadar),"remind_at" to remindAt.j()) else emptyMap())),null,basis);model.requestSync();close() }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;error=e.message}finally{busy=false} }}){Text(if(recipe)"Create recipe" else "Create note")}},dismissButton={SecondaryButton(onClick=close){Text("Cancel")}})
 }
 
-@Composable internal fun ColumnScope.Checklist(model:Workspace,state:WorkspaceState,list:Record,device:DeviceActions,image:@Composable (VisibleRecord)->Unit,open:(String)->Unit,edit:()->Unit,history:(()->Unit)?=null,storeChanged:(String)->Unit={},header:@Composable ()->Unit={}) {
+@Composable internal fun ColumnScope.Checklist(model:Workspace,state:WorkspaceState,list:Record,device:DeviceActions,image:@Composable (VisibleRecord)->Unit,open:(String)->Unit,edit:()->Unit,history:(()->Unit)?=null,storeChanged:(String)->Unit={},back:(@Composable ()->Unit)?=null,header:@Composable ()->Unit={}) {
     val rows=projectRecords(state.cache);val all=rows.filter { it.record.kind=="task"&&it.record.data.text("project_id")==list.id }
     val fields=listFields(list);val writable=state.cache.snapshot!!.actor.role!="viewer"
     val finished=list.flag("items_are_tasks")&&state.cache.projectGraph().project(list)?.data?.text("status")=="archived"
@@ -185,15 +185,15 @@ import org.fieldnotes.domain.*
     val sorted=filtered.sortedWith(comparator);val checked=matching.filter { it.record.data.text("status")=="done" }
     val groups=if("store" in fields&&store=="*")sorted.groupBy { storeName(it.record) }.toList().sortedBy { it.first.lowercase() }.toMap() else mapOf("" to sorted)
     VisibleLazyColumn(Modifier.weight(1f).testTag("checklist-items"),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=100.dp),hideKeyboardOnDrag=true) {
-        item("workspace-header"){Column {header()}}
+        // The way back and the list type share one row.
+        item("workspace-header"){Column {header();Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){back?.invoke();RecordBadges(list,cache=state.cache)}}}
         item("list-controls"){Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            RecordBadges(list,cache=state.cache)
             if(finished)Text("Project finished. Reopen it before adding or reopening work.",style=MaterialTheme.typography.bodyMedium)
             if(list.data.text("notes").isNotBlank()) {
                 Text(list.data.text("notes"),style=MaterialTheme.typography.bodyMedium,maxLines=if(descriptionOpen)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
                 if(list.data.text("notes").length>80||list.data.text("notes").contains('\n'))ExpandButton(if(descriptionOpen)"Less description" else "Full description",descriptionOpen,{descriptionOpen=!descriptionOpen})
             }
-            OutlinedTextField(query,{query=it},label={Text("Search titles and item content")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus();keyboard?.hide()}),modifier=Modifier.fillMaxWidth())
+            InputField(query,{query=it},label={Text("Search titles and item content")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus();keyboard?.hide()}),modifier=Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 if("store" in fields)ViewChoice("Store",store,listOf("*" to "All stores")+stores.map { it to it.ifBlank { "No store yet" } }){store=it;storeChanged(if(it=="*")"" else it)}
                 ExpandButton("List options",filtersOpen,{filtersOpen=!filtersOpen})
@@ -222,12 +222,12 @@ import org.fieldnotes.domain.*
             if(!filtersOpen&&itemCategoryFilter!="all")Text("Showing category: "+(if(itemCategoryFilter=="none")"Uncategorized" else itemCategoryFilter.removePrefix("value:")),style=MaterialTheme.typography.labelSmall)
         }}
         if(list.data.text("template")=="groceries"&&state.cache.supportsMealGroceries())item("meal-groceries"){MealGroceryPanel(model,state,list)}
-        if(sorted.isEmpty())item { Text(when{all.isEmpty()->"Your list is ready. Add an item to get started.";matching.isEmpty()->"No items match these search, store or item category filters. Use Clear filters to return to the list.";status=="open"->"Everything in this view is checked. Show checked items or use Delete checked to clean up.";else->"No checked items in this view. Choose Unchecked to continue."},Modifier.padding(vertical=28.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        if(sorted.isEmpty())item { EmptyState(FieldIcons.Lists,when{all.isEmpty()->"Your list is ready. Add an item to get started.";matching.isEmpty()->"No items match these search, store or item category filters. Use Clear filters to return to the list.";status=="open"->"Everything in this view is checked. Show checked items or use Delete checked to clean up.";else->"No checked items in this view. Choose Unchecked to continue."}) }
         for((name,items) in groups){
             if("store" in fields&&store=="*")item("store:$name"){Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=2.dp)){Text(name.ifBlank { "No store yet" },Modifier.weight(1f),style=MaterialTheme.typography.titleSmall);Text(items.size.toString(),style=MaterialTheme.typography.labelMedium)}}
             items(items,key={it.record.id}){row->
                 val d=row.record.data;val done=d.text("status")=="done"
-                OutlinedCard(onClick={focus.clearFocus();open(row.record.id)},modifier=Modifier.fillMaxWidth().testTag("checklist-row-"+row.record.id)) { Row(Modifier.padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Panel(onClick={focus.clearFocus();open(row.record.id)},modifier=Modifier.fillMaxWidth().testTag("checklist-row-"+row.record.id)) { Row(Modifier.padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Checkbox(done,{model.enqueueAsync(if(done)"task.reopen" else "task.complete",row.record.id,obj(),row.record.revision)},enabled=writable&&!finished&&(d.text("claimant").isBlank()||d.text("claimant")==state.cache.snapshot.actor.user_id))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text(d.text("title"),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis,color=if(done)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
@@ -237,7 +237,7 @@ import org.fieldnotes.domain.*
                         Text(recordHistory(state.cache,row.record,TimeZone.currentSystemDefault(),compact=true,use24Hour=device.use24Hour),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if("images" in fields)rows.firstOrNull { it.record.kind=="image"&&it.record.data.text("task_id")==row.record.id }?.let { attachment ->Box(Modifier.padding(start=6.dp).size(48.dp).clip(RoundedCornerShape(8.dp))){image(attachment)} }
-                    if(writable)IconControl(shape=ControlShape,onClick={removing=state.cache.snapshot!!.basis to row.record}){Icon(Icons.Outlined.Delete,"Delete item "+d.text("title"),tint=MaterialTheme.colorScheme.error)}
+                    if(writable)IconControl(quiet=true,onClick={removing=state.cache.snapshot!!.basis to row.record}){Icon(Icons.Outlined.Delete,"Delete item "+d.text("title"),tint=MaterialTheme.colorScheme.error)}
                 } }
             }
         }
@@ -283,18 +283,18 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
     EditorDialog(onDismissRequest=close,title={Text(if(record==null)"New item" else "List item")},text={ScrollableColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(list.data.text("title"),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
         SyncStatusLine(state)
-        OutlinedTextField(data.text("title"),{set("title",it.take(240).j())},label={Text("Item name")},enabled=writable,modifier=Modifier.fillMaxWidth())
+        InputField(data.text("title"),{set("title",it.take(240).j())},label={Text("Item name")},enabled=writable,modifier=Modifier.fillMaxWidth())
         if(record!=null)MembershipField(state.cache,data.text("project_id",record.data.text("project_id")),writable&&!busy){set("project_id",it.j())}
         val context=itemContext(data,list)
         if(state.cache.supportsPlannerV3()&&!context.scoped)CategoryPicker(data.text("category","general"),writable,cache=state.cache){set("category",it.j())}
         if(state.cache.supportsItemContexts()||data.containsKey("item_category"))ItemCategoryPicker(context,data.text("item_category"),writable&&state.cache.supportsItemContexts()){set("item_category",it.j())}
         else Text("Update the server to add item categories. Existing labels and content are kept.",style=MaterialTheme.typography.bodySmall)
         for((field,label) in listOf("quantity" to "Quantity","store" to "Store","link_url" to "Web link","price" to "Price"))if(field in fields) {
-            OutlinedTextField(data.text(field),{set(field,it.take(if(field=="link_url")2048 else 80).j())},label={Text(label)},enabled=writable,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=if(field=="price")KeyboardType.Decimal else if(field=="link_url")KeyboardType.Uri else KeyboardType.Text))
-            if(field=="price")OutlinedTextField(data.text("currency","USD"),{set("currency",it.uppercase().take(3).j())},label={Text("Currency")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=writable)
+            InputField(data.text(field),{set(field,it.take(if(field=="link_url")2048 else 80).j())},label={Text(label)},enabled=writable,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=if(field=="price")KeyboardType.Decimal else if(field=="link_url")KeyboardType.Uri else KeyboardType.Text))
+            if(field=="price")InputField(data.text("currency","USD"),{set("currency",it.uppercase().take(3).j())},label={Text("Currency")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=writable)
             if(field=="link_url"&&data.text(field).startsWith("http"))SecondaryButton(onClick={device.openLink(data.text(field))}){Text("Open link in browser")}
         }
-        if("notes" in fields)OutlinedTextField(data.text("notes"),{set("notes",it.take(16384).j())},label={Text("Notes")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
+        if("notes" in fields)InputField(data.text("notes"),{set("notes",it.take(16384).j())},label={Text("Notes")},minLines=3,enabled=writable,modifier=Modifier.fillMaxWidth())
         if("due" in fields)DateField("Due date · optional",data.text("due"),writable){set("due",it.j())}
         if("planned_for" in fields)DateField("Planned day · optional",data.text("planned_for"),writable){set("planned_for",it.j())}
         if("priority" in fields)Column {
@@ -307,7 +307,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
             },{Text(priorityName(p))},enabled=writable&&!busy)}
             if(record!=null)Text("Applies immediately · queues safely offline",style=MaterialTheme.typography.bodySmall)
         }
-        if("estimate_minutes" in fields)OutlinedTextField(data.number("estimate_minutes").takeIf { it>0 }?.toString() ?: "",{set("estimate_minutes",(it.toIntOrNull() ?: 0).j())},label={Text("Effort · minutes")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),enabled=writable)
+        if("estimate_minutes" in fields)InputField(data.number("estimate_minutes").takeIf { it>0 }?.toString() ?: "",{set("estimate_minutes",(it.toIntOrNull() ?: 0).j())},label={Text("Effort · minutes")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),enabled=writable)
         if("assignee" in fields) {
             var menu by remember { mutableStateOf(false) }
             Box { PickerButton("Assigned to",data.text("assignee").takeIf { it.isNotBlank() }?.let { personName(state.cache,it) }.orEmpty().ifBlank { "Anyone" },menu,{menu=true},enabled=writable);FieldMenu(menu,{menu=false}){
@@ -324,7 +324,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
             reminderEditorSettings(model,state,reminderOptions(Record(id,"task",revision,data)) ?: ReminderOptions(),true,device){set("reminder_options",reminderOptionsData(it))}.copy(anchored=hasReminderAnchor(Record(id,"task",revision,data)))){set("reminders",reminderData(it))}
         if(record!=null) {
             Text(recordHistory(state.cache,record,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(writable){OutlinedTextField(comment,{comment=it.take(8192)},label={Text("Add a comment")},minLines=2);SecondaryButton(onClick={model.enqueueAsync("comment.create",model.newId(),obj("task_id" to id.j(),"body" to comment.j()),null,basis);comment=""},enabled=comment.isNotBlank()){Text("Post comment")}}
+            if(writable){InputField(comment,{comment=it.take(8192)},label={Text("Add a comment")},minLines=2,modifier=Modifier.fillMaxWidth());SecondaryButton(onClick={model.enqueueAsync("comment.create",model.newId(),obj("task_id" to id.j(),"body" to comment.j()),null,basis);comment=""},enabled=comment.isNotBlank()){Text("Post comment")}}
             projectRecords(state.cache).filter { it.record.kind=="comment"&&it.record.data.text("task_id")==id }.sortedBy { it.record.data.number("created_at") }.forEach { Text("${it.record.data.text("author")} · ${it.record.data.text("body")}",style=MaterialTheme.typography.bodySmall) }
             if(revision!=record.revision&&visible?.pending!=true) { Text("Changed elsewhere. Your draft is kept.",color=MaterialTheme.colorScheme.error);SecondaryButton(onClick={revision=record.revision}){Text("Keep my edits for a new save")};SecondaryButton(onClick={dataJson=itemEditingData(record.data).toString();revision=record.revision;dirty=false;model.launch{model.discardDraft(id)}}){Text("Use latest version")} }
         }

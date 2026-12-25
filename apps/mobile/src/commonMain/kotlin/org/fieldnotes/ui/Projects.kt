@@ -32,7 +32,7 @@ internal data class ProjectView(val query:String="",val group:String="",val show
     val queued=projectRecords(state.cache).count {it.pending&&(it.record.id==project.id||graph.project(it.record)?.id==project.id)}
     VisibleLazyColumn(Modifier.weight(1f).testTag("project-workspace"),contentPadding=PaddingValues(top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item("workspace-header"){Column {header()}}
-        item {OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item {Panel(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             RecordBadges(project,cache=state.cache);Text(projectStateLabel(project,stats),style=MaterialTheme.typography.titleMedium)
             Text(if(stats.total==0)"No work tasks yet" else "${stats.done} of ${stats.total} tasks complete",style=MaterialTheme.typography.titleLarge)
             LinearProgressIndicator(progress={if(stats.total>0)stats.done.toFloat()/stats.total else 0f},modifier=Modifier.fillMaxWidth())
@@ -48,7 +48,7 @@ internal data class ProjectView(val query:String="",val group:String="",val show
             }
         }}}
         item {Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(query,{query=it},label={Text("Search project tasks and notes")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            InputField(query,{query=it},label={Text("Search project tasks and notes")},singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search))
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 ViewChoice("Work group",group,listOf("" to "All project work","__direct" to "Direct tasks")+work.map{it.id to it.data.text("title")}){group=it}
                 ViewChoice("Show",show,listOf("open" to "Open tasks","ready" to "Ready","waiting" to "Waiting","done" to "Completed","all" to "All tasks")){show=it}
@@ -64,7 +64,7 @@ internal data class ProjectView(val query:String="",val group:String="",val show
                 if(groupsOpen){for(list in groups)SecondaryButton(onClick={openList(list.id)},modifier=Modifier.fillMaxWidth()){Text(list.data.text("title")+" · "+if(list.flag("items_are_tasks"))"Task list" else "Reference list")};Text("Task-list items count toward project progress. Shopping and reference checklists stay separate.",style=MaterialTheme.typography.bodySmall)}
             }
         }}
-        if(visible.isEmpty())item{Text(if(archived)"Completed work is kept. Choose All tasks to view it, or reopen this project to add work." else "No tasks match this view. Progress above always includes every work group.",Modifier.padding(vertical=20.dp))}
+        if(visible.isEmpty())item{EmptyState(FieldIcons.Folder,if(archived)"Completed work is kept. Choose All tasks to view it, or reopen this project to add work." else "No tasks match this view. Progress above always includes every work group.")}
         items(visible,key={it.record.id}){row->TaskCard(row,state.cache){open(row.record.id)}}
     }
 }

@@ -24,7 +24,7 @@ import org.fieldnotes.domain.*
     val pending=state.cache.recoveryPending ?: return
     val scope=rememberCoroutineScope();var busy by remember {mutableStateOf(false)};var message by remember {mutableStateOf("")};var dismiss by remember {mutableStateOf(false)}
     fun run(action:suspend()->Unit){if(busy)return;scope.launch {busy=true;message="";try{action()}catch(e:Exception){if(e is CancellationException)throw e;message=e.message ?: "Recovery status could not be checked."}finally{busy=false}}}
-    OutlinedCard(Modifier.fillMaxWidth()) {Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Panel(Modifier.fillMaxWidth()) {Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Recovery result needs review",style=MaterialTheme.typography.titleSmall)
         Text("A request may have reached the server. The exact request is saved on this phone; it is never retried automatically.",style=MaterialTheme.typography.bodySmall)
         if(pending.error.isNotBlank())Text(pending.error,style=MaterialTheme.typography.bodySmall)
@@ -93,13 +93,13 @@ import org.fieldnotes.domain.*
                     item {Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text(if(target==null)"Save household content, comments and attached images together. Checkpoints do not contain accounts or security settings." else "Each version is one complete item state. Task versions include comments and attachments. Project and list versions restore the collection’s own details; current tasks stay as they are. Use a content checkpoint to restore all household content together. Later states stay available.")
                         if(target==null&&actor?.role in setOf("owner","admin")){
-                            OutlinedTextField(name,{name=it.take(120)},label={Text("Checkpoint name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                            InputField(name,{name=it.take(120)},label={Text("Checkpoint name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                             PrimaryButton(shape=ControlShape,onClick={run{model.createCheckpoint(name);name="";done="Content checkpoint saved.";load()}},enabled=!busy&&name.isNotBlank()&&state.cache.recoveryPending==null){Text("Save content checkpoint")}
                         }
                         SecondaryButton(onClick={run{load()}},enabled=!busy){Text("Refresh saved states")}
                     }}
                     if(entries.isEmpty()&&loaded&&!busy)item {Text("No retained states yet. Older excerpt-only history cannot reconstruct full versions.")}
-                    items(entries,key={it.id}) {entry->OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    items(entries,key={it.id}) {entry->Panel(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("#${entry.index} · ${if(target==null)entry.title else recoveryVersionLabel(entry)}",style=MaterialTheme.typography.titleMedium)
                         Text("${entry.actor_name} · ${historyMoment(entry.at,zone,use24Hour)}",style=MaterialTheme.typography.bodySmall)
                         Text(if(target==null)"${entry.records} items · ${entry.images} images" else "Complete item state",style=MaterialTheme.typography.labelMedium)
@@ -142,9 +142,9 @@ import org.fieldnotes.domain.*
     var confirmation by remember(phrase){mutableStateOf("")};var reviewed by remember(phrase){mutableStateOf(false)};var password by remember(phrase){mutableStateOf("")}
     EditorDialog(onDismissRequest=onDismiss,title={Text(title)},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(description)
-        OutlinedTextField(confirmation,{confirmation=it},label={Text("Type $phrase to confirm")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
+        InputField(confirmation,{confirmation=it},label={Text("Type $phrase to confirm")},singleLine=true,keyboardOptions=KeyboardOptions(autoCorrectEnabled=false,imeAction=androidx.compose.ui.text.input.ImeAction.Next),enabled=!busy,modifier=Modifier.fillMaxWidth())
         Row(Modifier.toggleable(value=reviewed,enabled=!busy,role=Role.Checkbox,onValueChange={reviewed=it}),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {Checkbox(reviewed,null,enabled=!busy);Text(acknowledgement,Modifier.weight(1f))}
-        OutlinedTextField(password,{password=it},label={Text("Your account password")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false),visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+        PasswordField(password,{password=it},"Your account password",enabled=!busy)
         if(problem.isNotBlank())Text(problem,color=MaterialTheme.colorScheme.error)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     }},confirmButton={PrimaryButton(shape=ControlShape,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),enabled=enabled&&!busy&&phrase.isNotBlank()&&confirmation==phrase&&reviewed&&password.isNotBlank(),onClick={val secret=password;password="";onConfirm(confirmation,secret)}){Text(title)}},dismissButton={SecondaryButton(onClick=onDismiss,enabled=!busy){Text("Cancel")}})
@@ -158,7 +158,7 @@ import org.fieldnotes.domain.*
             ChoiceChip(selected=!saved,onClick={saved=false},label={Text("Current state")},shape=ControlShape)
         }
         val state=if(saved)pair.saved else pair.current
-        OutlinedCard(Modifier.fillMaxWidth()) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Panel(Modifier.fillMaxWidth()) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if(state==null)Text("Item is not present in this state.") else {
                 Text(state.title,style=MaterialTheme.typography.titleLarge)
                 val advanced=setOf("recurrence","reminders","reminder_options","fields","notify_additions","item_reminders","perpetual","template")
@@ -187,7 +187,7 @@ import org.fieldnotes.domain.*
 }
 @Composable private fun RecoveryChangeCard(change:RecoveryChange,zone:TimeZone,use24Hour:Boolean) {
     var details by remember(change.id){mutableStateOf(false)}
-    OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+    Panel(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         Text("${change.action.replaceFirstChar {it.uppercase()}} · ${change.title}",style=MaterialTheme.typography.titleMedium)
         SecondaryButton(onClick={details=!details}){Text(if(details)"Hide field comparison" else "Field comparison")}
         if(details)for(field in change.changes){

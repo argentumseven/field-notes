@@ -14,7 +14,7 @@ import org.fieldnotes.domain.*
     val zone=TimeZone.currentSystemDefault();val now=Clock.System.now();val local=Instant.fromEpochSeconds(if(at>0)at else now.epochSeconds+3600).toLocalDateTime(zone)
     var problem by remember { mutableStateOf<String?>(null) }
     fun set(date:String,time:String){try{changed(true,scheduledInstant(date,time,zone,at));problem=null}catch(e:Exception){problem=e.message}}
-    OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically){Switch(onRadar,{changed(it,if(it)at else 0)},enabled=enabled);Text("Keep in Later & reminders",Modifier.padding(start=8.dp))}
         if(onRadar) {
             Text("An idea can stay undated. Use Reminders & sound for repeating nudges without a date. Clearing the date keeps any saved repeat interval.",style=MaterialTheme.typography.bodySmall)

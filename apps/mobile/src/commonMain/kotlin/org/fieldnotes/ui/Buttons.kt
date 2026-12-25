@@ -1,10 +1,11 @@
 package org.fieldnotes.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
@@ -15,6 +16,15 @@ import androidx.compose.ui.unit.dp
  * (docs/DESIGN-SYSTEM.md, "Control sizing"). */
 val ControlHeight = 48.dp
 private val ControlPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+
+/** The fill of every unselected control. It is a tint rather than a fixed tone,
+ * so a button stays visible on the page, on a card and in a dialog without a
+ * frame around it. */
+@Composable internal fun controlTone(enabled: Boolean = true): Color = MaterialTheme.colorScheme.let {
+    // The same share of ink reads heavier on a light page.
+    val tone = if (it.background.luminance() > 0.5f) 0.10f else 0.14f
+    it.onSurfaceVariant.copy(alpha = if (enabled) tone else tone / 2)
+}
 
 /** The main action of a screen, dialog or card. */
 @Composable internal fun PrimaryButton(
@@ -31,7 +41,7 @@ private val ControlPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
-/** Secondary actions have a visible surface and boundary in both themes. */
+/** Secondary actions have a visible tonal surface in both themes, never a frame. */
 @Composable internal fun SecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -39,16 +49,17 @@ private val ControlPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     dangerous: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val color = if (dangerous) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
-    OutlinedButton(
+    val scheme = MaterialTheme.colorScheme
+    FilledTonalButton(
         onClick = onClick, modifier = modifier.heightIn(min = ControlHeight), enabled = enabled,
         shape = ControlShape,
-        border = BorderStroke(1.dp, color.copy(alpha = if (enabled) 1f else 0.38f)),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = if (dangerous) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (dangerous) scheme.error.copy(alpha = 0.13f) else controlTone(),
+            contentColor = if (dangerous) scheme.error else scheme.onSurface,
+            disabledContainerColor = controlTone(false),
         ),
-        contentPadding = ControlPadding, content = content,
+        // A lifted tonal button would grow a shadow edge under a mouse pointer.
+        elevation = null, contentPadding = ControlPadding, content = content,
     )
 }
 
@@ -65,15 +76,25 @@ private val ControlPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
-/** Square icon action with the same height as the buttons beside it. */
+/** Square icon action with the same height as the buttons beside it. [quiet]
+ * drops the fill where an icon stands alone, such as in a top bar or a row. */
 @Composable internal fun IconControl(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = ControlShape,
+    quiet: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    OutlinedIconButton(onClick = onClick, modifier = modifier.size(ControlHeight), enabled = enabled, shape = shape, content = content)
+    val scheme = MaterialTheme.colorScheme
+    FilledIconButton(
+        onClick = onClick, modifier = modifier.size(ControlHeight), enabled = enabled, shape = shape,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (quiet) Color.Transparent else controlTone(), contentColor = scheme.onSurface,
+            disabledContainerColor = if (quiet) Color.Transparent else controlTone(false),
+        ),
+        content = content,
+    )
 }
 
 /** A selectable option (view, priority, weekday…). Chips that sit in a row of
@@ -87,6 +108,9 @@ private val ControlPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     shape: Shape = ControlShape,
 ) {
     val scheme = MaterialTheme.colorScheme
-    FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier.heightIn(min = ControlHeight), enabled = enabled, shape = shape,
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = scheme.primaryContainer, selectedLabelColor = scheme.primary, selectedLeadingIconColor = scheme.primary))
+    FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier.heightIn(min = ControlHeight), enabled = enabled, shape = shape, border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = controlTone(), labelColor = scheme.onSurface, disabledContainerColor = controlTone(false),
+            disabledSelectedContainerColor = scheme.primaryContainer.copy(alpha = 0.5f),
+            selectedContainerColor = scheme.primaryContainer, selectedLabelColor = scheme.primary, selectedLeadingIconColor = scheme.primary))
 }

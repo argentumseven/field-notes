@@ -17,6 +17,7 @@ import android.util.Base64
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +50,10 @@ import org.fieldnotes.ui.ControlShape
 import org.fieldnotes.ui.PrimaryButton
 import org.fieldnotes.ui.QuietButton
 import org.fieldnotes.ui.DeviceActions
+import org.fieldnotes.ui.CenteredScreen
+import org.fieldnotes.ui.EditorDialog
+import org.fieldnotes.ui.SecondaryButton
+import org.fieldnotes.ui.usesDarkTheme
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as FieldNotesApplication
@@ -206,13 +211,24 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val workspace by app.model.state.collectAsState()
+            // Status and navigation icons follow the app's own theme choice, which
+            // may differ from Android's.
+            val darkTheme=usesDarkTheme(workspace.cache.preferences.theme)
+            DisposableEffect(darkTheme) {
+                val clear=android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle=SystemBarStyle.auto(clear,clear){darkTheme},
+                    navigationBarStyle=SystemBarStyle.auto(android.graphics.Color.argb(0xe6,0xff,0xff,0xff),android.graphics.Color.argb(0x80,0x1b,0x1b,0x1b)){darkTheme},
+                )
+                onDispose{}
+            }
             LaunchedEffect(workspace.ready,workspace.cache.preferences.appLock) {
                 if(workspace.ready&&workspace.cache.preferences.appLock&&lastUnlock==0L){unlocked=false;unlock()}
                 else if(!workspace.cache.preferences.appLock)unlocked=true
             }
-            if (workspace.ready&&workspace.cache.preferences.appLock&&(!unlocked||lastUnlock==0L)) FieldNotesTheme { Surface(Modifier.fillMaxSize()) { Column(Modifier.padding(30.dp), verticalArrangement = Arrangement.Center) {
+            if (workspace.ready&&workspace.cache.preferences.appLock&&(!unlocked||lastUnlock==0L)) FieldNotesTheme(workspace.cache.preferences.theme) { Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { CenteredScreen {
                 Text("Your workspace is locked", style = MaterialTheme.typography.headlineSmall)
-                PrimaryButton(shape=ControlShape,onClick = { unlock() }, modifier = Modifier.padding(top = 20.dp)) { Text("Unlock with device credential") }
+                PrimaryButton(onClick = { unlock() }, modifier = Modifier.fillMaxWidth()) { Text("Unlock with device credential") }
             } } }
             else {
                 val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -313,6 +329,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun AttachmentImage(app: FieldNotesApplication, row: VisibleRecord) {
     val state by app.model.state.collectAsState()
     var version by remember { mutableIntStateOf(0) }
+    var removing by remember(row.record.id) { mutableStateOf(false) }
     val result by produceState<Pair<ImageBitmap?, String?>>(null to null, row.record.id, version, row.pending) {
         value = try {
             val binding = state.cache
@@ -337,6 +354,9 @@ class MainActivity : ComponentActivity() {
         Text(row.record.data.text("name") + if (row.pending) " · upload pending" else "", style = MaterialTheme.typography.bodySmall)
         if (result.second != null) { Text(result.second!!); QuietButton(onClick = { version++ }) { Text("Retry image") } }
         val owner = state.cache.snapshot?.actor
-        if (!row.pending && owner != null && (owner.role in setOf("owner", "admin") || row.record.data.text("author_id") == owner.user_id)) QuietButton(onClick = { app.model.enqueueAsync("image.delete", row.record.id, obj(), row.record.revision) }) { Text("Remove image") }
+        if (!row.pending && owner != null && (owner.role in setOf("owner", "admin") || row.record.data.text("author_id") == owner.user_id)) QuietButton(onClick = { removing=true }) { Text("Remove image",color=MaterialTheme.colorScheme.error) }
     }
+    if(removing)EditorDialog(onDismissRequest={removing=false},title={Text("Remove this image?")},text={Text("${row.record.data.text("name")} is removed from this task for everyone.")},
+        confirmButton={PrimaryButton(onClick={removing=false;app.model.enqueueAsync("image.delete", row.record.id, obj(), row.record.revision)},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text("Remove")}},
+        dismissButton={SecondaryButton(onClick={removing=false}){Text("Keep it")}})
 }

@@ -37,11 +37,11 @@ import org.fieldnotes.domain.*
     val scope=rememberCoroutineScope()
     EditorDialog(onDismissRequest={if(!busy)close()},title={Text("Add existing task")},text={Column {
         Text("Move a task into ${project.data.text("title")}. Its notes, dates, comments and images stay with it.")
-        OutlinedTextField(query,{query=it},label={Text("Find a task")},singleLine=true,enabled=!busy)
+        InputField(query,{query=it},label={Text("Find a task")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search))
         LazyColumn(Modifier.weight(1f,fill=false).heightIn(max=300.dp)) {
             if(tasks.isEmpty())item { Text("No tasks outside this project. Create a new task here first.") }
             items(tasks.filter { it.data.text("title").contains(query,true) },key={it.id}) { task->
-                Row(Modifier.fillMaxWidth().clickable(enabled=!busy){selected=task.id}.padding(vertical=8.dp)) {
+                Row(Modifier.fillMaxWidth().clickable(enabled=!busy){selected=task.id}.padding(vertical=8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                     RadioButton(selected==task.id,{selected=task.id},enabled=!busy)
                     Column { Text(task.data.text("title"));Text(task.data.text("project_id").takeIf {it.isNotBlank()}?.let {state.cache.projectGraph().path(it)} ?: "No project or list (Inbox)",style=MaterialTheme.typography.bodySmall) }
                 }

@@ -1,7 +1,6 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package org.fieldnotes.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,14 +20,14 @@ import kotlinx.datetime.*
 import kotlinx.serialization.json.*
 import org.fieldnotes.domain.*
 
-private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toLocalDateTime(zone).let{"${it.date} ${it.time.toString().take(5)}"}
+@Composable private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toLocalDateTime(zone).let{shortDate(it.date,Clock.System.now().toLocalDateTime(zone).date)+", "+friendlyTime(it.time,LocalUse24Hour.current)}
 @Composable internal fun ColumnScope.MealsOverview(rows:List<VisibleRecord>,day:String,view:String,zone:TimeZone,selectDay:(String)->Unit,selectView:(String)->Unit,open:(String,Long)->Unit,create:(String)->Unit,header:@Composable ()->Unit,canCreate:Boolean=true,state:WorkspaceState?=null,createAt:(String,String)->Unit={kind,_->create(kind)},openList:(String)->Unit={}){
  val selected=LocalDate.parse(day);val first=when(view){"Week"->selected.minus(selected.dayOfWeek.isoDayNumber%7,DateTimeUnit.DAY);"Month"->LocalDate(selected.year,selected.monthNumber,1);else->selected};val end=when(view){"Week"->first.plus(7,DateTimeUnit.DAY);"Month"->first.plus(1,DateTimeUnit.MONTH);else->first.plus(1,DateTimeUnit.DAY)}
  val meals=rows.map{it.record}.filter{it.isMeal()}.flatMap{eventInstances(it,first,end,zone)}
  val today=Clock.System.now().toLocalDateTime(zone).date
  val shopping=state?.takeIf{it.cache.supportsMealGroceries()}?.let{s->remember(s.cache,first,end){MealShopping.summary(projectRecords(s.cache).map{it.record},first,zone,Clock.System.now().epochSeconds,s.cache.preferences.mealHave,first.daysUntil(end))}}
  VisibleLazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
- item{header();Text("Meals",style=MaterialTheme.typography.headlineSmall);Text("Plan breakfast, lunch and dinner. Ready times anchor preparation; missing ingredients reach Groceries only when you choose.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+ item{Column{header()}}
  item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
   ViewSwitcher(listOf("Day","Week","Month"),view){selectView(it)}
   // Same date navigation as Calendar: arrows, then the range they move through.
@@ -49,7 +48,7 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  items(days.filter{it !in quietPast},key={it.toString()}){date->
   val entries=on(date)
   val compact=view=="Month"||(date<today&&entries.isEmpty())
-  Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),color=if(compact&&entries.isEmpty())MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,border=if(date==today)BorderStroke(1.5.dp,MaterialTheme.colorScheme.primary)else null){
+  Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),color=if(date==today)MaterialTheme.colorScheme.primaryContainer.copy(alpha=0.45f) else if(compact&&entries.isEmpty())MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow){
    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
     Row(verticalAlignment=Alignment.CenterVertically){Text(friendlyDate(date),style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f));if(date==today)Text("Today",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)}
     if(compact){if(entries.isEmpty())Text("Nothing planned",color=MaterialTheme.colorScheme.onSurfaceVariant);for(r in entries)MealCard(r,zone,shopping,open)}
@@ -73,18 +72,19 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  }
 }
 @Composable private fun MealCard(r:Record,zone:TimeZone,shopping:MealShopping.Summary?,open:(String,Long)->Unit){
- val start=r.data.number("starts_at")
+ val start=r.data.number("starts_at");val use24Hour=LocalUse24Hour.current
+ fun clock(at:Long)=friendlyTime(Instant.fromEpochSeconds(at).toLocalDateTime(zone).time,use24Hour)
  val facts=buildList{
   if(r.data.text("recipe_id").isNotEmpty())add("Recipe")
   shopping?.meals?.firstOrNull{it.record.id==r.id&&it.data.number("starts_at")==start}?.entries?.takeIf{it.isNotEmpty()}?.let{e->val missing=e.count{it.status=="needed"};add(if(missing>0)"$missing to buy" else "${e.size} ingredients ready")}
-  cookingPlan(r)?.takeIf{it.items.isNotEmpty()}?.let{p->val begin=runCatching{cookingSchedule(p,start).firstOrNull()?.start}.getOrNull();add("${p.items.size} prep items"+(begin?.let{" · begin "+Instant.fromEpochSeconds(it).toLocalDateTime(zone).time.toString().take(5)}?:""))}
+  cookingPlan(r)?.takeIf{it.items.isNotEmpty()}?.let{p->val begin=runCatching{cookingSchedule(p,start).firstOrNull()?.start}.getOrNull();add("${p.items.size} prep items"+(begin?.let{" · begin "+clock(it)}?:""))}
  }
- OutlinedCard(onClick={open(r.id,start)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp)){
+ Panel(onClick={open(r.id,start)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp)){
   Row(Modifier.height(IntrinsicSize.Min)){
    Box(Modifier.width(4.dp).fillMaxHeight().background(if(r.data.text("meal_kind")=="prep")MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary))
    Column(Modifier.padding(horizontal=12.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
     Text(r.data.text("title"),style=MaterialTheme.typography.titleSmall)
-    Text(if(r.flag("all_day"))"All day" else Instant.fromEpochSeconds(start).toLocalDateTime(zone).time.toString().take(5),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if(r.flag("all_day"))"All day" else clock(start),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(facts.isNotEmpty())Text(facts.joinToString(" · "),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
   }
@@ -124,11 +124,11 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  LaunchedEffect(json){model.saveDraft(record.id,revision,fields(),basis,"event.update")}
  EditorDialog(onDismissRequest=close,title={Text("Preparation plan")},text={ScrollableColumn(verticalArrangement=Arrangement.spacedBy(16.dp)){
  Text("Ready time sets the deadline. Phases inherit it through their dependencies. Durations and waiting times are elapsed minutes, including overnight work.");error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
- for(item in plan.items){HorizontalDivider();OutlinedTextField(item.name,{itemChanged(item.copy(name=it.take(160)))},label={Text("Item name")},modifier=Modifier.fillMaxWidth());OutlinedTextField(item.notes,{itemChanged(item.copy(notes=it.take(8192)))},label={Text("Item notes")},modifier=Modifier.fillMaxWidth())
- for(s in item.stages){key(s.id){Text("Phase",style=MaterialTheme.typography.titleSmall);OutlinedTextField(s.name,{stageChanged(item,s.copy(name=it.take(160)))},label={Text("Phase name")},modifier=Modifier.fillMaxWidth())
+ for(item in plan.items){HorizontalDivider();InputField(item.name,{itemChanged(item.copy(name=it.take(160)))},label={Text("Item name")},modifier=Modifier.fillMaxWidth());InputField(item.notes,{itemChanged(item.copy(notes=it.take(8192)))},label={Text("Item notes")},modifier=Modifier.fillMaxWidth())
+ for(s in item.stages){key(s.id){Text("Phase",style=MaterialTheme.typography.titleSmall);InputField(s.name,{stageChanged(item,s.copy(name=it.take(160)))},label={Text("Phase name")},modifier=Modifier.fillMaxWidth())
  CookingNumber("Duration (minutes)",s.duration_minutes){stageChanged(item,s.copy(duration_minutes=it))};CookingNumber("Finish early (minutes)",-s.offset_minutes){stageChanged(item,s.copy(offset_minutes=-it))};CookingNumber("Wait after prerequisites (minutes)",s.wait_minutes){stageChanged(item,s.copy(wait_minutes=it))};CookingNumber("Check every (minutes, 0 = off)",s.check_every_minutes){stageChanged(item,s.copy(check_every_minutes=it))}
  var deps by rememberSaveable(s.id){mutableStateOf(false)};SecondaryButton(onClick={deps=!deps}){Text("Depends on… (${s.after.size})")};if(deps)for(other in plan.items.flatMap{i->i.stages.map{i to it}}.filter{it.second.id!=s.id})Row{Checkbox(other.second.id in s.after,{on->stageChanged(item,s.copy(after=s.after.filter{it!=other.second.id}+if(on)listOf(other.second.id)else emptyList()))});Text(other.first.name+" · "+other.second.name)}
- OutlinedTextField(s.notes,{stageChanged(item,s.copy(notes=it.take(8192)))},label={Text("Phase notes")},modifier=Modifier.fillMaxWidth());Row{Checkbox(s.notify_start,{stageChanged(item,s.copy(notify_start=it))});Text("Remind me to begin")};Row{Checkbox(s.notify_end,{stageChanged(item,s.copy(notify_end=it))});Text("Remind me when finished")};SecondaryButton(onClick={remove=item.id to s.id}){Text("Remove phase")}
+ InputField(s.notes,{stageChanged(item,s.copy(notes=it.take(8192)))},label={Text("Phase notes")},modifier=Modifier.fillMaxWidth());Row{Checkbox(s.notify_start,{stageChanged(item,s.copy(notify_start=it))});Text("Remind me to begin")};Row{Checkbox(s.notify_end,{stageChanged(item,s.copy(notify_end=it))});Text("Remind me when finished")};SecondaryButton(onClick={remove=item.id to s.id}){Text("Remove phase")}
  }}
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){SecondaryButton(onClick={itemChanged(item.copy(stages=item.stages+CookingStage(model.newId(),"",after=item.stages.lastOrNull()?.let{listOf(it.id)}?:emptyList())))},enabled=item.stages.size<12){Text("Add phase")};SecondaryButton(onClick={remove=item.id to null}){Text("Remove item")}}
  }
@@ -137,7 +137,7 @@ private fun cookingClock(at:Long,zone:TimeZone)=Instant.fromEpochSeconds(at).toL
  if(sound)SoundProfileDialog(plan.profile,device.previewSound,settings,{sound=false}){changed(plan.copy(profile=it));sound=false}
  remove?.let{target->EditorDialog(onDismissRequest={remove=null},title={Text("Remove ${if(target.second==null)"item"else"phase"}?")},text={Text("Its phases, reminders and dependency links will be removed when you save.")},confirmButton={PrimaryButton(onClick={val ids=plan.items.filter{it.id==target.first}.flatMap{it.stages}.filter{target.second==null||it.id==target.second}.map{it.id}.toSet();changed(plan.copy(items=plan.items.filterNot{it.id==target.first&&target.second==null}.map{i->i.copy(stages=i.stages.filter{it.id !in ids}.map{s->s.copy(after=s.after.filter{it !in ids})})},progress=plan.progress.filter{it.stage_id !in ids}));remove=null}){Text("Remove")}},dismissButton={SecondaryButton(onClick={remove=null}){Text("Keep")}})}
 }
-@Composable private fun CookingNumber(label:String,value:Int,changed:(Int)->Unit){var text by rememberSaveable(label){mutableStateOf(value.toString())};OutlinedTextField(text,{next->if(next.isEmpty()||next.all{it.isDigit()}){text=next;changed(next.toIntOrNull()?:-1)}},label={Text(label)},isError=text.toIntOrNull()?.let{it !in 0..20160}?:true,modifier=Modifier.fillMaxWidth())}
+@Composable private fun CookingNumber(label:String,value:Int,changed:(Int)->Unit){var text by rememberSaveable(label){mutableStateOf(value.toString())};InputField(text,{next->if(next.isEmpty()||next.all{it.isDigit()}){text=next;changed(next.toIntOrNull()?:-1)}},label={Text(label)},isError=text.toIntOrNull()?.let{it !in 0..20160}?:true,modifier=Modifier.fillMaxWidth())}
 
 /** "Nov 29 – Dec 5, 2026", or "Dec 6 – 12, 2026" within one month. */
 internal fun shortRange(from:LocalDate,to:LocalDate):String {

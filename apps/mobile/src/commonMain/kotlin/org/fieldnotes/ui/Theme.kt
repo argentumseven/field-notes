@@ -50,7 +50,9 @@ private val Type=Typography().let{t->t.copy(
 )}
 private fun TextStyle.tight(weight:FontWeight)=copy(fontWeight=weight,letterSpacing=(-0.02).em)
 
+/** The saved choice decides; "system" follows Android. */
+@Composable fun usesDarkTheme(mode:String):Boolean=mode=="dark" || mode=="system"&&isSystemInDarkTheme()
 @Composable fun FieldNotesTheme(mode:String="system",content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme=if(mode=="dark" || mode=="system"&&isSystemInDarkTheme()) Dark else Paper,typography=Type,
+    MaterialTheme(colorScheme=if(usesDarkTheme(mode)) Dark else Paper,typography=Type,
         shapes=Shapes(extraSmall=RoundedCornerShape(6.dp),small=ControlShape,medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(24.dp)),content=content)
 }
