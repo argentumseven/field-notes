@@ -131,9 +131,9 @@ import org.fieldnotes.domain.*
                     Text(historyValue(change,change.before,zone,use24Hour),style=MaterialTheme.typography.bodySmall)
                     Text("Now",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                     Text(historyValue(change,change.after,zone,use24Hour),style=MaterialTheme.typography.bodySmall)
-                    if(change.before_truncated||change.after_truncated)Text("Excerpt around the edit; full content is not retained in this history entry.",style=MaterialTheme.typography.labelSmall)
+                    if(change.before_truncated||change.after_truncated)Text("Excerpt around the edit; full content is not retained in this history entry.",style=MaterialTheme.typography.bodySmall)
                 }
-                if(entry.total_fields>entry.changes.size)Text("Showing ${entry.changes.size} of ${entry.total_fields} changed fields; this large entry is summarized.",style=MaterialTheme.typography.labelSmall)
+                if(entry.total_fields>entry.changes.size)Text("Showing ${entry.changes.size} of ${entry.total_fields} changed fields; this large entry is summarized.",style=MaterialTheme.typography.bodySmall)
             }
         }
     }

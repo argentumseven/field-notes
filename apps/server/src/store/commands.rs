@@ -77,6 +77,16 @@ impl Store {
                 "Workspace object limit reached; archive/export and clear old data",
             );
         }
+        if c.action.starts_with("store.") {
+            let store = self.store_command(c)?;
+            self.db.execute(
+                "INSERT INTO events(generation,object_id,action,actor,at) VALUES(?,?,?,?,?)",
+                params![generation, c.target, c.action, actor.user_id, now()],
+            )?;
+            let result = json!({"store":store,"sequence":self.db.last_insert_rowid(),"operation_id":c.operation_id});
+            self.receipt(c, &actor, &digest, &result)?;
+            return Ok(result);
+        }
         let mut parent = None;
         let mut record = if c.action.ends_with(".create") {
             let exists: bool = self.db.query_row(
@@ -535,6 +545,7 @@ impl Store {
             record.revision += 1;
             if record.kind == "task" {
                 record.data["updated_at"] = json!(now());
+                self.adopt_store(&mut record)?;
             }
             self.save(&record, parent.as_deref())?;
             if matches!(record.kind.as_str(), "comment" | "image") {
@@ -600,9 +611,14 @@ impl Store {
             self.recovery_trim(&recovery_protected)?;
         }
         let result = json!({"record":record,"sequence":sequence,"operation_id":c.operation_id});
+        self.receipt(c, &actor, &digest, &result)?;
+        Ok(result)
+    }
+    /// A retry with the same operation ID returns this result again.
+    fn receipt(&self, c: &Command, actor: &Actor, digest: &str, result: &Value) -> Result<()> {
         let bytes = self.vault.seal(
             &format!("operation:{}", c.operation_id),
-            &serde_json::to_vec(&result).map_err(|_| Fault(500, "Serialization".into()))?,
+            &serde_json::to_vec(result).map_err(|_| Fault(500, "Serialization".into()))?,
         )?;
         self.db.execute(
             "INSERT INTO operations VALUES(?,?,?,?,?)",
@@ -614,7 +630,7 @@ impl Store {
                 bytes
             ],
         )?;
-        Ok(result)
+        Ok(())
     }
     fn quadrant(s: &str) -> Result<()> {
         if !["do", "decide", "delegate", "defer"].contains(&s) {

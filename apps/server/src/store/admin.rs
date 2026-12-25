@@ -158,6 +158,7 @@ impl Store {
                 self.transfer_schema()?;
                 self.recovery_clear()?;
                 self.db.execute("DELETE FROM household_categories", [])?;
+                self.db.execute("DELETE FROM household_stores", [])?;
                 let counts = self
                     .db
                     .prepare("SELECT kind,COUNT(*) FROM objects WHERE deleted=0 GROUP BY kind")?

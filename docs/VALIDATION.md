@@ -180,6 +180,39 @@ Not done:
   and on and confirm the notification text does not change; compare battery use
   over a day.
 
+### Third pass: household stores and one type scale — 2026-12-25
+
+What changed:
+- **Stores.** One household list that items pick from, a one-tap filter per
+  store, and **Edit stores** with Rename and Delete on every store, on the web and
+  the phone. Deleting keeps the items. See [LISTS.md](LISTS.md#stores).
+- **Type sizes.** The web page rendered twelve sizes from 9 to 28px beside its own
+  scale; it now renders seven, none below 11px. The phone used an 11sp bold,
+  wide-spaced label style for whole sentences in 25 places, a 20sp title set by
+  hand and Material's 16sp for text without a style. Both follow the table in
+  [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#type-sizes). Widget text is at least 11sp.
+
+Verification (automated, this container):
+- `npm test`: 151 of 151. New `stores.test.mjs` covers spelling variants, renaming,
+  combining and deleting without touching item revisions, a check-off queued
+  before a deletion, first start from existing items, viewers, stale workspaces,
+  retries, restarts, restore, backup and workspace reset.
+- Browser suite (headless Chromium): 55 of 55. New `stores.browser.test.mjs` runs the
+  editor at 1440 and 390px. Rendered sizes were measured on every page at both widths.
+- Kotlin host tests: 223 of 223. New `StoresTest` covers offline edits replayed in
+  order, a store someone else added first and an older server; `AppShellTest`
+  drives filter, picker, rename, combine and delete.
+- `cargo test`: 31 of 31, Clippy without warnings. Python: 142 of 142 as an ordinary
+  user. The real JNI, WireGuard, TLS and Rust server test passed.
+- Debug APK built; its lint and package checks passed. Device tests compile.
+- Phone and web screens were reviewed from captures. This is a visual check.
+
+Not done:
+- No emulator, physical phone or GrapheneOS check. The device test that filters by
+  store was changed and compiled, not run. Widget sizes were not seen in a launcher.
+- No signed release APK. The store list needs the updated server; the phone screens
+  need the new app.
+
 ## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — released 2026-12-05
 
 **Published:** [v0.12.0](https://github.com/argentumseven/field-notes/releases/tag/v0.12.0), Android code 31, release-signed ARM64 APK.

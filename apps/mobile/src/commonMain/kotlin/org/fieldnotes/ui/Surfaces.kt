@@ -93,7 +93,7 @@ private val LocalPanelDepth = staticCompositionLocalOf { 0 }
 ) {
     val scheme = MaterialTheme.colorScheme
     OutlinedTextField(
-        value, onValueChange, modifier, enabled = enabled, label = label, placeholder = placeholder, leadingIcon = leadingIcon,
+        value, onValueChange, modifier, enabled = enabled, textStyle = MaterialTheme.typography.bodyLarge, label = label, placeholder = placeholder, leadingIcon = leadingIcon,
         trailingIcon = trailingIcon, supportingText = supportingText, isError = isError, visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         shape = ControlShape,

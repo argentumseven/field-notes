@@ -14,7 +14,7 @@ import org.fieldnotes.domain.*
     LaunchedEffect(Unit){while(true){delay(1_000);now=Clock.System.now().epochSeconds}}
     // The words carry the state. Red is kept for what waiting cannot fix.
     val attention=state.problem!=null&&!state.outage||state.cache.compatibility?.blocked==true
-    if(!compact)state.clockWarning?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall) }
-    Text((if(compact&&state.clockWarning!=null)"Time warning · " else "")+syncStatus(state,now),maxLines=if(compact)1 else Int.MAX_VALUE,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.testTag("sync-status"),style=MaterialTheme.typography.labelSmall,
+    if(!compact)state.clockWarning?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
+    Text((if(compact&&state.clockWarning!=null)"Time warning · " else "")+syncStatus(state,now),maxLines=if(compact)1 else Int.MAX_VALUE,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.testTag("sync-status"),style=MaterialTheme.typography.bodySmall,
         color=if(attention)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }

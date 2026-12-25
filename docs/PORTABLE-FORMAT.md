@@ -36,6 +36,11 @@ Readers also accept version 1. Version 2 adds project lifecycle/coordinator/targ
 and project-linked task/reference lists. Older importers reject the newer manifest
 instead of silently losing its hierarchy. The encrypted outer framing is unchanged.
 
+Items carry their store's current name. The store list itself is not part of the
+file: importing adds the names that items use, stores without items and former
+names are left out, and an item whose store differs only in spelling counts as
+the same content.
+
 The server stores import previews and image chunks with authenticated storage
 encryption, scoped to an authenticated user/session and workspace epoch/generation.
 Chunk AAD binds its plan, image and index. A preview also binds the content sequence.

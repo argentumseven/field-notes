@@ -261,7 +261,7 @@ test("delete checked includes hidden checked rows but keeps other stores, unchec
   const s = await scene();
   try {
     const { page } = s;
-    await page.getByLabel("Store", { exact: true }).selectOption("Costco");
+    await page.locator(".store-chip", { hasText: "Costco" }).click();
     await page.getByLabel("Show", { exact: true }).selectOption("open");
     assert.equal(
       await page

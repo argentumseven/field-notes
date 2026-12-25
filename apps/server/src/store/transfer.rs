@@ -695,9 +695,12 @@ impl Store {
             .map(|(id, _)| (id.clone(), id.clone()))
             .collect();
         let current = self.snapshot(actor.clone())?.records;
+        // Two spellings of one store are the same content.
+        let stores = self.stores()?;
         let mut index = HashMap::new();
         for r in &current {
-            let raw = self.record(&r.id)?;
+            let mut raw = self.record(&r.id)?;
+            Self::show_store(&mut raw, &stores);
             let data = content(&raw, None, &identity, &actor.user_id);
             let hash = if raw.kind == "image" {
                 Some(crypto::digest(&self.image(&raw.id)?))
@@ -731,7 +734,8 @@ impl Store {
         let mut needed = BTreeSet::new();
         let (mut new, mut skipped, mut recovered) = (0, 0, 0);
         let origin = format!("{}:{}", m.source, m.generation);
-        for source in ordered {
+        for mut source in ordered {
+            Self::show_store(&mut source, &stores);
             let key = if matches!(source.kind.as_str(), "task" | "list") {
                 "project_id"
             } else if matches!(source.kind.as_str(), "comment" | "image") {

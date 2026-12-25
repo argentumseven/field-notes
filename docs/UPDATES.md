@@ -80,6 +80,12 @@ labels need the newer server to import them; unsupported fields are rejected
 instead of silently removed. Files without the field keep their prior import
 identity, including an explicitly empty optional label.
 
+`household-stores-v1` adds the shared store list. Older phones keep working: they
+send a typed name and get back the household spelling. A new phone on an older
+server still filters and picks from the names on items, but cannot rename or
+delete stores there; a queued store edit stays in Retained changes. Update the
+server first.
+
 `reminder-timing-v1` adds amount/unit timing up to ten years. Current phones
 read the complete `reminder_timing_rules`; older clients receive only the
 compatible legacy alert subset in their existing fields. Unsupported leads are

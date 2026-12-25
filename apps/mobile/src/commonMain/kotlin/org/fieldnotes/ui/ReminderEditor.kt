@@ -36,7 +36,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
             if(!settings.anchored&&value.alerts.isNotEmpty())Text("${value.alerts.size} saved date reminders are paused until a date is set. Remove them if you only want repeating nudges.",style=MaterialTheme.typography.bodySmall)
             value.alerts.forEach { rule -> Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 val p=settings.options.playback[rule.id]?.applyTo(rule.profile) ?: rule.profile
-                Column { if(rule.label.isNotBlank())Text(rule.label,style=MaterialTheme.typography.titleSmall);Text(reminderTimeLabel(rule,use24Hour));Text("${(if(p.alarm)"Alarm" else "Notification")+" · "+p.importance.replaceFirstChar{it.uppercase()}} · ${reminderTones[p.sound] ?: p.sound} · ${if(p.alarm&&p.duration>0)"${p.duration} s" else "once"} · ${p.volume}%",style=MaterialTheme.typography.labelSmall) }
+                Column { if(rule.label.isNotBlank())Text(rule.label,style=MaterialTheme.typography.titleSmall);Text(reminderTimeLabel(rule,use24Hour));Text("${(if(p.alarm)"Alarm" else "Notification")+" · "+p.importance.replaceFirstChar{it.uppercase()}} · ${reminderTones[p.sound] ?: p.sound} · ${if(p.alarm&&p.duration>0)"${p.duration} s" else "once"} · ${p.volume}%",style=MaterialTheme.typography.bodySmall) }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 SecondaryButton(onClick={editingTime=rule;newTime=false}){Text("Time")}
                 SecondaryButton(onClick={soundFor=rule.id}){Text("Sound")}
@@ -79,7 +79,7 @@ internal fun reminderEditorSettings(model:Workspace,state:WorkspaceState,options
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) { for(h in listOf(false,true))ChoiceChip(hours==h,{
                     hours=h;val next=if(h)(rule.every_minutes/60).coerceAtLeast(1) else rule.every_minutes.coerceAtLeast(1);interval=next.toString();emit(value.copy(repeat=rule.copy(every_minutes=next*(if(h)60 else 1))))
                 },{Text(if(h)"Hours" else "Minutes")}) }
-                Text("${rule.zone.replace('_',' ')} · windows can continue past midnight",style=MaterialTheme.typography.labelSmall)
+                Text("${rule.zone.replace('_',' ')} · windows can continue past midnight",style=MaterialTheme.typography.bodySmall)
                 SecondaryButton(onClick={soundFor=rule.id}){Text("Recurring reminder sound & importance")}
             }
             if(value.alerts.isEmpty()&&value.repeat==null&&value.interval==null)Text("No reminders for this item.",style=MaterialTheme.typography.bodySmall)

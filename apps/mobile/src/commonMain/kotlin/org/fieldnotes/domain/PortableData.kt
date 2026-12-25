@@ -17,7 +17,7 @@ fun portableManifest(cache:Cache):JsonObject {
     fun retain(command:Command,reason:String){
         val clean=command.copy(data=JsonObject(command.data-"bytes"))
         val record=originals[command.target]?:records.firstOrNull{it.id==command.target}
-        retained+=obj("id" to command.operation_id.j(),"title" to (record?.data?.text("title")?.takeIf{it.isNotBlank()}?:command.data.text("title","Offline change")).j(),"payload" to obj("command" to WireJson.encodeToJsonElement(Command.serializer(),clean),"record" to (record?.let{WireJson.encodeToJsonElement(Record.serializer(),it)}?:JsonNull),"reason" to reason.j()),"media_id" to if(command.action=="image.create")command.target.j() else JsonNull)
+        retained+=obj("id" to command.operation_id.j(),"title" to (record?.data?.text("title")?.takeIf{it.isNotBlank()}?:command.data.text("title",command.data.text("name","Offline change"))).j(),"payload" to obj("command" to WireJson.encodeToJsonElement(Command.serializer(),clean),"record" to (record?.let{WireJson.encodeToJsonElement(Record.serializer(),it)}?:JsonNull),"reason" to reason.j()),"media_id" to if(command.action=="image.create")command.target.j() else JsonNull)
     }
     cache.outbox.forEach{retain(it.command,"Unsynchronized phone change")}
     cache.conflicts.forEach{retain(it.command,it.reason)}

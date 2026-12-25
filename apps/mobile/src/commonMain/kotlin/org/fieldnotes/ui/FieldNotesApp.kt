@@ -45,7 +45,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.*
@@ -200,6 +199,7 @@ import org.fieldnotes.domain.*
     var menu by remember { mutableStateOf(false) }; var projectsMenu by remember { mutableStateOf(false) }
     var newMealKind by remember{mutableStateOf("")}
     var addTask by remember { mutableStateOf(false) }; var addProject by remember { mutableStateOf(false) }; var addList by remember { mutableStateOf(false) }; var addNote by remember { mutableStateOf(false) }; var editingContainer by remember { mutableStateOf<Record?>(null) }; var addEvent by remember { mutableStateOf(false) };var eventStartClock by remember { mutableStateOf<String?>(null) }
+    var managingStores by remember { mutableStateOf(false) }
     var changes by remember { mutableStateOf(false) }; var settings by remember { mutableStateOf(false) };var settingsFacet by remember { mutableStateOf<SettingsFacet?>(null) }; var endpoint by remember { mutableStateOf(false) }
     LaunchedEffect(requestedPage,navigationSequence) {
         if(requestedPage?.startsWith("Settings")==true){settingsFacet=SettingsFacet.entries.find{it.name==requestedPage.substringAfter("/","")};settings=true;selected=null}
@@ -281,7 +281,7 @@ import org.fieldnotes.domain.*
         TaskScreen(model,state,current,{selected=null},attach,image,device){cid->navigate("Tasks",cid)}
     }
     else ModalNavigationDrawer(drawerState=drawer,drawerContent={WorkspaceDrawer(state.cache.snapshot?.actor?.let{"${it.name} · ${it.role}"+(state.cache.companion?.let{c->" · ${c.title}"}?:"")}.orEmpty(),navigationPage){navigate(it)}}) { Scaffold(modifier=Modifier.nestedScroll(topBar.nestedScrollConnection),topBar = { TopAppBar(expandedHeight=56.dp,scrollBehavior=topBar,colors=pageBarColors(),title = { Column {
-        Text(projects.firstOrNull{it.record.id==project&&onContainerPage}?.record?.data?.text("title") ?: page,modifier=Modifier.testTag("workspace-heading"),style=MaterialTheme.typography.titleLarge.copy(fontSize=20.sp,lineHeight=24.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(projects.firstOrNull{it.record.id==project&&onContainerPage}?.record?.data?.text("title") ?: page,modifier=Modifier.testTag("workspace-heading"),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
         SyncStatusLine(state,compact=true)
     } }, navigationIcon={IconControl(quiet=true,onClick={focus.clearFocus();uiScope.launch { drawer.open() }},modifier=Modifier.padding(start=4.dp)){Icon(Icons.Outlined.Menu,"Browse workspace")}},actions = {
         Box { IconControl(quiet=true,onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Workspace menu") }; FieldMenu(menu, { menu = false }) {
@@ -306,7 +306,7 @@ import org.fieldnotes.domain.*
     } }, floatingActionButton = { if (writable&&page !in setOf("History","Calendar","Meals")&&!workClosed&&(page!="Recipes"||state.cache.supportsPlannerDetails())) ExtendedFloatingActionButton(shape=ControlShape,onClick = { if (page == "Calendar") {eventStartClock=null;addEvent = true} else if(page in setOf("Notes","Later & reminders","Recipes"))addNote=true else if(page=="Lists"||page=="Collections")addList=true else if(page=="Projects")addProject=true else addTask = true }, icon={ Icon(Icons.Outlined.Add, "Add") }, text={ Text(when(page) { "Calendar" -> "New event"; "Notes" -> "New note"; "Recipes" -> "New recipe"; "Later & reminders" -> "New reminder note"; "Collections","Lists" -> "New list"; "Projects" -> "New project"; else -> if(projects.find { it.record.id==project }?.record?.kind=="list")"Add item" else "New task" }) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().padding(horizontal = 16.dp)) {
             val workspaceHeader:@Composable ()->Unit={
-            state.clockWarning?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)}
+            state.clockWarning?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)}
             if(!state.cache.preferences.visibilityChoiceSeen&&(!state.cache.preferences.notificationTitles||!state.cache.preferences.widgetTitles))Panel(Modifier.fillMaxWidth().padding(vertical=6.dp)) {Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Make your schedule visible at a glance",style=MaterialTheme.typography.titleSmall)
                 Text("Show full reminder and widget details while unlocked. Lock-screen visibility and the optional app lock remain separate.",style=MaterialTheme.typography.bodySmall)
@@ -336,7 +336,7 @@ import org.fieldnotes.domain.*
                 AssignmentRows(state.cache,query){selected=it}
             }
             else if(page in setOf("Collections","Lists","Projects")) {
-                CollectionLibrary(state.cache,if(page=="Lists")listOf("list") else if(page=="Projects")listOf("project") else listOf("list","project"),writable,{navigate("Tasks",it)},{editingContainer=it},header=workspaceHeader)
+                CollectionLibrary(state.cache,if(page=="Lists")listOf("list") else if(page=="Projects")listOf("project") else listOf("list","project"),writable,{navigate("Tasks",it)},{editingContainer=it},{managingStores=true},header=workspaceHeader)
             }
             else if(state.cache.supportsProjects()&&projects.any{it.record.id==project&&it.record.kind=="project"}) {
                 val root=projects.first{it.record.id==project}.record
@@ -378,6 +378,7 @@ import org.fieldnotes.domain.*
     if(referenceList!=null&&current!=null)ListItemDialog(model,state,referenceList,current,device,attach,image){selected=null}
     if (selected != null && current == null) EditorDialog(onDismissRequest = { selected = null }, title = { Text("Item removed") }, text = { Text("Retained edits are available under Retained changes.") }, confirmButton = { SecondaryButton(onClick = { selected = null; changes = true }) { Text("Review") } })
     projectList?.let{(parent,work)->CollectionDialog(model,state,null,"list",{projectList=null},parent,work){id->projectList=null;navigate("Tasks",id)}}
+    if(managingStores)StoresDialog(model,state){managingStores=false}
     if (addProject) CollectionDialog(model,state,null,"project",{addProject=false})
     if(addList)CollectionDialog(model,state,null,"list",{addList=false})
     if(addNote)NewNoteDialog(model,state,page=="Later & reminders",device,recipe=page=="Recipes"){addNote=false;query=""}
@@ -409,17 +410,17 @@ import org.fieldnotes.domain.*
         if(d.text("status") !in setOf("done","in_progress")) Box(Modifier.size(18.dp).border(1.5.dp,MaterialTheme.colorScheme.primary,CircleShape))
         else Icon(if(d.text("status")=="done")Icons.Outlined.Done else Icons.Outlined.PlayArrow,null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.primary)
         Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
-            Text(d.text("title"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(d.text("title"), style = MaterialTheme.typography.titleMedium)
             RecordBadges(task.record,cache.snapshot?.records?.firstOrNull { it.id==d.text("project_id") },cache)
-            if(d.text("project_id").isNotBlank())Text(cache.projectGraph().path(d.text("project_id")),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(d.text("project_id").isNotBlank())Text(cache.projectGraph().path(d.text("project_id")),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             val today=Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
             val due=runCatching{LocalDate.parse(d.text("due"))}.getOrNull();val late=due!=null&&due<today&&d.text("status")!="done"
             val facts=buildList { add(priorityName(d.number("priority", 3).toInt())); if (task.record.flag("blocked")) add("Blocked"); if (task.record.flag("pinned")) add("Pinned"); if (task.pending) add("Queued"); if(d.text("assignee").isNotBlank())add("For "+personName(cache,d.text("assignee"))); if (d.text("claimant").isNotBlank()) add("Working: "+personName(cache,d.text("claimant"))) }
             Text(buildAnnotatedString {
                 if(due!=null){if(late)withStyle(SpanStyle(color=MaterialTheme.colorScheme.error)){append("Overdue · "+shortDate(due,today))}else append("Due "+shortDate(due,today));append(" · ")}
                 append(facts.joinToString(" · "))
-            }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(recordHistory(cache,task.record,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(recordHistory(cache,task.record,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.Outlined.KeyboardArrowRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }; HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -465,13 +466,13 @@ import org.fieldnotes.domain.*
     LaunchedEffect(task.revision, visible.pending) {
         if (!dirty && !visible.pending && !staleWorkspace) { category=task.data.text("category","general");itemCategory=task.data.text("item_category");container=task.data.text("project_id"); title = task.data.text("title"); notes = task.data.text("notes"); due = task.data.text("due"); assignee = task.data.text("assignee"); priority = task.data.number("priority", 3).toInt(); planned = task.data.text("planned_for"); effort = task.data.number("estimate_minutes").toString(); pinned = task.flag("pinned"); blocked = task.flag("blocked"); revision = task.revision }
     }
-    Scaffold(topBar = { TopAppBar(expandedHeight=56.dp,colors=pageBarColors(),title = { Column { Text(if (visible.pending) "Pending confirmation" else "Task details",style=MaterialTheme.typography.titleMedium);SyncStatusLine(state,compact=true) } }, navigationIcon = { IconControl(quiet=true,onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) },
+    Scaffold(topBar = { TopAppBar(expandedHeight=56.dp,colors=pageBarColors(),title = { Column { Text(if (visible.pending) "Pending confirmation" else "Task details",style=MaterialTheme.typography.titleLarge);SyncStatusLine(state,compact=true) } }, navigationIcon = { IconControl(quiet=true,onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) },
         bottomBar={UnsavedBar(dirty&&writable&&!visible.pending,title.isNotBlank()&&!saving&&!staleWorkspace){save()}}) { padding ->
         VisibleLazyColumn(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag("task-details-content"), contentPadding = PaddingValues(start=16.dp,end=6.dp,top=8.dp,bottom=16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { message->item { ErrorText(message) } }
-            state.clockWarning?.let{warning->item{Text(warning,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)}}
+            state.clockWarning?.let{warning->item{Text(warning,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}}
             if (staleWorkspace) item { ErrorText("The server was reset or restored. Reopen this task before making new changes; your old drafts are retained.") }
-            item { Text(recordHistory(state.cache,task,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text(recordHistory(state.cache,task,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
             item { InputField(title, { if (it.length <= 240) { title = it; retain() } }, Modifier.fillMaxWidth(), label = { Text("Task title") }, enabled = writable && !saving && !staleWorkspace) }
             if(supportsReminderEditor(state.cache,task))item { SecondaryButton(onClick={reminderDialog=true}){Icon(FieldIcons.Bell,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Reminders & sound")} }
             item { Box {
@@ -570,7 +571,7 @@ internal fun changeSummary(data:JsonObject):String {
 }
 @Composable internal fun ChangesList(model:Workspace,state:WorkspaceState,copy:(String)->Unit,discard:(String)->Unit,discardDraft:(String)->Unit,discardAll:()->Unit,close:()->Unit) {
     VisibleLazyColumn(Modifier.fillMaxWidth().fillMaxHeight(.85f), contentPadding = PaddingValues(start=24.dp,end=14.dp,bottom=24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Text("Retained changes", style = MaterialTheme.typography.headlineSmall); Text("These drafts stay encrypted on this device. Reapply only after reviewing the current server state.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("Retained changes", style = MaterialTheme.typography.titleLarge); Text("These drafts stay encrypted on this device. Reapply only after reviewing the current server state.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
         if (state.cache.outbox.isNotEmpty()) item { Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(if(state.cache.outbox.size==1)"1 queued change" else "${state.cache.outbox.size} queued changes", style=MaterialTheme.typography.titleMedium)
             Text("After restore or revocation, copy retained text before enrolling again. Pending image bytes remain in the encrypted cache and are not included in text copies.", style = MaterialTheme.typography.bodySmall)
@@ -584,7 +585,7 @@ internal fun changeSummary(data:JsonObject):String {
                     Text(if(parent!=null)"Reapply to ${parent.data.text("title")} using its current state." else "Restore the parent task or copy this retained work to another task.",style=MaterialTheme.typography.bodySmall)
                 }
                 val printable = JsonObject(conflict.command.data - "bytes" - "parent_incarnation").toString()
-                SelectionContainer { Text(changeSummary(conflict.command.data), style = MaterialTheme.typography.bodyMedium) }
+                SelectionContainer { Text(storeChange(conflict.command,state.cache.snapshot?.stores.orEmpty()) ?: changeSummary(conflict.command.data), style = MaterialTheme.typography.bodyMedium) }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     SecondaryButton(onClick = { model.launch { model.resolve(conflict.command.operation_id, true); model.sync() } }) { Text("Reapply") }
                     SecondaryButton(onClick = { copy(printable) }) { Text("Copy text") }

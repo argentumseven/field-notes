@@ -86,7 +86,7 @@ private val MenuItemShape = RoundedCornerShape(10.dp)
 
 /** Small uppercase heading for a group of menu items. */
 @Composable internal fun FieldMenuLabel(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text.uppercase(), Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.overline, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable internal fun FieldMenuDivider() {

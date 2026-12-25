@@ -5,7 +5,9 @@ filters, notices and list actions move with the items; navigation and a compact
 connection/queued-change status stay in the toolbar. A visible scrollbar shows
 that more content is available.
 
-The default list view keeps search and Store easy to reach. **List options**
+The default list view keeps search and one button per store in reach; the store
+row scrolls sideways when it is full. **Edit stores** adds, renames and deletes
+them, see [Stores](LISTS.md#stores). **List options**
 contains Show (unchecked/all/checked), category, sort, list settings, history,
 Reuse checked and Delete checked. Cleanup still respects the selected store,
 search and category, including matching checked items hidden by the Show filter.

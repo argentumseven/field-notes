@@ -24,7 +24,7 @@ import org.fieldnotes.domain.*
                 for((days,title) in listOf(1 to "Tomorrow",7 to "In a week"))SecondaryButton(onClick={set(now.toLocalDateTime(zone).date.plus(days,DateTimeUnit.DAY).toString(),if(at>0)local.time.toString().take(5) else "09:00")},enabled=enabled){Text(title)}
                 SecondaryButton(onClick={changed(true,0)},enabled=enabled){Text("Someday · no date")}
             }
-            Text(if(at>0)"Reminder time is local · ${zone.id.replace('_',' ')}" else "Undated idea · repeating nudges use Reminders & sound",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if(at>0)"Reminder time is local · ${zone.id.replace('_',' ')}" else "Undated idea · repeating nudges use Reminders & sound",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         problem?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     } }

@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
     // Group headers are quiet section labels; the selected destination carries the emphasis.
     TextButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth().heightIn(min=40.dp).testTag("group-"+title.lowercase()).semantics{stateDescription=if(expanded)"Expanded" else "Collapsed"},shape=ControlShape,
         contentPadding=PaddingValues(horizontal=16.dp),colors=ButtonDefaults.textButtonColors(contentColor=scheme.onSurfaceVariant)) {
-        Text(title.uppercase(),Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
+        Text(title.uppercase(),Modifier.weight(1f),style=MaterialTheme.typography.overline)
         Icon(FieldIcons.ChevronDown,null,Modifier.size(18.dp).rotate(turn))
     }
     if(expanded) for(view in views) {

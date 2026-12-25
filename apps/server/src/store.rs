@@ -18,6 +18,7 @@ mod recurrence;
 mod reminder_options;
 mod reminder_timing;
 mod reminders;
+mod stores;
 mod transfer;
 pub use enrollment::NetworkConfig;
 
@@ -115,6 +116,7 @@ pub struct Command {
 pub struct Snapshot {
     pub history_revision: i64,
     pub categories: Vec<categories::HouseholdCategory>,
+    pub stores: Vec<stores::HouseholdStore>,
     pub protocol: u16,
     pub epoch: String,
     pub generation: i64,
@@ -209,6 +211,7 @@ impl Store {
         };
         store.recovery_schema().map_err(|error| error.1)?;
         store.category_schema().map_err(|error| error.1)?;
+        store.store_schema().map_err(|error| error.1)?;
         Ok(store)
     }
     pub fn meta(&self) -> Result<(String, i64, i64)> {
@@ -283,16 +286,20 @@ impl Store {
             .prepare("SELECT id FROM objects WHERE deleted=0 ORDER BY rowid")?
             .query_map([], |r| r.get(0))?
             .collect::<std::result::Result<_, _>>()?;
+        let stores = self.stores()?;
         let records = ids
             .iter()
             .map(|i| {
-                self.record(i)
-                    .map(|r| Self::notification_projection(r, &actor))
+                self.record(i).map(|mut r| {
+                    Self::show_store(&mut r, &stores);
+                    Self::notification_projection(r, &actor)
+                })
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Snapshot {
             history_revision: self.recovery_revision()?,
             categories: self.custom_categories()?,
+            stores,
             protocol: 1,
             epoch,
             generation,

@@ -881,6 +881,8 @@ impl Store {
             ] {
                 record.data[field] = value;
             }
+            // A version from before a store was removed brings it back.
+            self.adopt_store(&mut record)?;
             let bytes = self.vault.seal(
                 &format!("{}:{target}", record.kind),
                 &serde_json::to_vec(&record.data)

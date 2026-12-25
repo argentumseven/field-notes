@@ -1111,6 +1111,15 @@ pub fn router(app: App) -> Router {
                 }),
             )
             .route(
+                "/stores.js",
+                get(|| async {
+                    (
+                        [("content-type", "text/javascript; charset=utf-8")],
+                        include_str!("../../admin/stores.js"),
+                    )
+                }),
+            )
+            .route(
                 "/cooking.js",
                 get(|| async {
                     (

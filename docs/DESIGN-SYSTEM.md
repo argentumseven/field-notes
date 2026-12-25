@@ -41,6 +41,26 @@ No third-party design assets or code are copied.
 | Surfaces | `--surface-1/2/3` | `surfaceContainerLow/…/High` |
 | Status | `--success/warning/danger(-bg)` | `successColors()`, `tertiary*`, `error*` |
 
+## Type sizes
+
+One size per job, the same steps on the web and the phone. No other sizes are
+used, and nothing is smaller than 11.
+
+| Size | Web token | Android style | Used for |
+| --- | --- | --- | --- |
+| 28 | `--text-2xl` | `headlineMedium` | Web page title, phone sign-in and pairing |
+| 20 | `--text-xl` | `titleLarge` | Phone page title, dialog and section titles |
+| 16 | `--text-l` | `titleMedium`, `bodyLarge` | Item titles; typing on the phone |
+| 14 | `--text-m` | `bodyMedium`, `labelLarge`, `titleSmall` | Body text and buttons; the default |
+| 13 | `--text-s` | – | Dense secondary text on the web |
+| 12 | `--text-xs` | `bodySmall`, `labelMedium` | Details, timestamps and hints |
+| 11 | `--text-2xs` | `labelSmall`, `overline` | Badges, calendar cells and uppercase section labels only |
+
+- Only uppercase section labels (`.eyebrow`, `overline`) have wide letter spacing.
+- Home-screen widgets use 11, 12, 14, 16, 18 and 22sp. Smaller values there are
+  dot and bar symbols, not text.
+- New CSS uses a token, never a pixel size.
+
 ## Control sizing
 
 Every control that can sit beside another one has the same height on its

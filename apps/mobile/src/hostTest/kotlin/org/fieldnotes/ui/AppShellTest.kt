@@ -58,6 +58,56 @@ class AppShellTest {
         onNodeWithTag("nav-calendar").performClick();waitForIdle()
         onNodeWithTag("workspace-heading").assertIsDisplayed().assertTextEquals("Calendar")
     }
+    @Test fun groceriesFilterByStoreInOneTapAndNewItemsPickFromTheList()=shell {app->
+        onNodeWithTag("nav-lists").performClick();onNodeWithText("Groceries").performClick()
+        onNodeWithTag("store-filter-Costco").assertIsNotSelected().performClick()
+        onNodeWithTag("store-filter-Costco").assertIsSelected()
+        onNodeWithText("Bread").assertIsDisplayed();onNodeWithText("Milk").assertDoesNotExist()
+        // A new item starts in the store being shown.
+        onNodeWithText("Add item",useUnmergedTree=true).performClick()
+        onNodeWithText("Store: Costco").performClick()
+        onNodeWithText("Add a store…").performClick()
+        val name=onNode(hasText("Store name") and hasSetTextAction())
+        name.performTextInput("COSTCO");onNodeWithText("Costco is already in the list.").assertIsDisplayed()
+        onAllNodesWithText("Add store").filterToOne(hasClickAction()).assertIsNotEnabled()
+        name.performTextReplacement("Aldii");onNodeWithText("Did you mean Aldi?").assertIsDisplayed()
+        onNodeWithText("Use Aldi").performClick()
+        onNodeWithText("Store: Aldi").assertIsDisplayed()
+        onNode(hasText("Item name") and hasSetTextAction()).performTextInput("Oats")
+        onNodeWithText("Add item").performClick();waitForIdle()
+        runOnIdle {assertEquals("Aldi",app.vault.value.outbox.single().command.data.text("store"))}
+        onNodeWithTag("store-filter-Aldi").performScrollTo().performClick()
+        onNodeWithText("Oats").assertIsDisplayed();onNodeWithText("Bread").assertDoesNotExist()
+        onNodeWithText("Clear filters").assertDoesNotExist()
+        onNodeWithTag("store-filter-*").performScrollTo().performClick();onNodeWithText("Apples").assertIsDisplayed()
+    }
+    @Test fun everyStoreCanBeRenamedCombinedAndDeletedEvenOffline()=shell {app->
+        onNodeWithTag("nav-lists").performClick();onNodeWithText("Edit stores").performClick()
+        onNodeWithText("Not used").assertIsDisplayed()
+        onNodeWithContentDescription("Rename Costco").performClick()
+        val name=onNode(hasText("Store name") and hasSetTextAction())
+        name.performTextReplacement("aldi");onNodeWithText("Aldi is already in the list.").assertIsDisplayed()
+        onNodeWithText("Combine with Aldi").performClick();waitForIdle()
+        onNodeWithContentDescription("Rename Costco").assertDoesNotExist();onNodeWithText("4 items").assertIsDisplayed()
+        // A store with items can always go; the items stay.
+        onNodeWithContentDescription("Delete Corner shop").performClick()
+        onNodeWithText("8 items stay on your lists without a store.").assertIsDisplayed()
+        onNodeWithText("Delete store").performClick();waitForIdle()
+        onNodeWithContentDescription("Delete Corner shop").assertDoesNotExist()
+        runOnIdle {assertEquals(listOf("store.merge" to "s1","store.delete" to "s2"),app.vault.value.outbox.map{it.command.action to it.command.target})}
+        onNodeWithText("Close").performClick();onNodeWithText("Groceries").performClick()
+        onNodeWithTag("store-filter-Corner shop").assertDoesNotExist()
+        onNodeWithTag("store-filter-").performClick();onNodeWithText("Apples").assertIsDisplayed()
+        onNodeWithTag("store-filter-Aldi").performClick();onNodeWithText("Bread").assertIsDisplayed()
+    }
+    @Test fun aGroceryListWithoutStoresOffersThemOnce()=shell(demo().let{c->val s=c.snapshot!!
+        c.copy(snapshot=s.copy(records=s.records.map{if(it.id=="groceries")it.copy(data=JsonObject(it.data+("fields" to JsonArray(listOf("quantity".j(),"notes".j())))))else it}))}) {app->
+        onNodeWithTag("nav-lists").performClick();onNodeWithText("Groceries").performClick()
+        onNodeWithTag("store-filter").assertDoesNotExist()
+        onNodeWithText("Use stores on this list").performClick();waitForIdle()
+        onNodeWithTag("store-filter-Costco").assertIsDisplayed();onNodeWithText("Use stores on this list").assertDoesNotExist()
+        runOnIdle {assertEquals("""{"fields":["quantity","store","notes"]}""",app.vault.value.outbox.single().command.data.toString())}
+    }
     @Test fun signOutAsksFirstAndKeepsTheSessionWhenDeclined()=shell {app->
         onNodeWithContentDescription("Workspace menu").performClick()
         onNodeWithText("Sync now").assertIsDisplayed()
@@ -140,6 +190,8 @@ class AppShellTest {
                 }
                 onNodeWithTag("drawer-lists").performScrollTo().performClick();onNodeWithText("Groceries").performClick();waitForIdle();app.shot("$theme-checklist")
                 onNodeWithText("Milk").performClick();waitForIdle();app.shot("$theme-item-dialog");onNodeWithText("Close").performClick()
+                onNodeWithText("Edit stores").performClick();waitForIdle();app.shot("$theme-stores");onNodeWithText("Close").performClick()
+                onNodeWithTag("store-filter-Costco").performClick();waitForIdle();app.shot("$theme-checklist-store")
                 onNodeWithTag("nav-tasks").performClick();onNodeWithText("Test the household backup").performClick();waitForIdle();app.shot("$theme-task")
                 runOnIdle {app.back!!.invoke()}
                 onNodeWithContentDescription("Workspace menu").performClick();waitForIdle();app.shot("$theme-menu")
@@ -205,10 +257,10 @@ class AppShellTest {
             )+listOf("Bread","Milk","Apples","Tomatoes","Rice","Olive oil","Yoghurt","Coffee","Onions","Pasta","Eggs","Butter").mapIndexed{i,name->
                 row("g$i","task","title" to name.j(),"project_id" to "groceries".j(),"status" to "todo".j(),"store" to (if(i%3==0)"Costco" else "Corner shop").j(),"quantity" to "${i%4+1}".j())}
             return Cache(keys=obj("private_key" to "synthetic".j()),config=obj("server_key" to "synthetic".j()),token="token",
-                snapshot=Snapshot(1,EPOCH,1,1,records,Actor("owner","Sophia","owner","session")),
+                snapshot=Snapshot(1,EPOCH,1,1,records,Actor("owner","Sophia","owner","session"),stores=listOf(HouseholdStore("s1","Costco",revision=3),HouseholdStore("s2","Corner shop",revision=1),HouseholdStore("s3","Aldi",revision=1))),
                 people=listOf(HouseholdPerson("owner","Sophia",true),HouseholdPerson("alex","Alex",true)),
                 preferences=Preferences(theme=theme,visibilityChoiceSeen=true,calendarMeals=true),
-                compatibility=ServerCompatibility(version="fixture",minimumClient=1,recommendedClient=1,features=setOf("household-planner-v3","project-workspaces-v1","history-v1","item-context-v1","planner-details-v1","meal-planning-v1","meal-groceries-v1")))
+                compatibility=ServerCompatibility(version="fixture",minimumClient=1,recommendedClient=1,features=setOf(STORES_FEATURE,"household-planner-v3","project-workspaces-v1","history-v1","item-context-v1","planner-details-v1","meal-planning-v1","meal-groceries-v1")))
         }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
 /** Design system v3 (docs/DESIGN-SYSTEM.md), matching the web tokens: tonal
  * surfaces instead of borders, one periwinkle accent, amber for "to buy" and
@@ -39,20 +40,36 @@ private val Paper = lightColorScheme(
 @Composable internal fun successColors():Pair<Color,Color> =
     if(MaterialTheme.colorScheme.surface.luminance()>0.5f) Color(0xffe3f4ea) to Color(0xff1c7346) else Color(0xff173528) to Color(0xff86d8ad)
 
+/** The web page's steps (11, 12, 14, 16, 20, 28): one size per job, so text of
+ * equal rank looks equal on every screen. Material's extra letter spacing on
+ * body and label text is left out. [Typography.labelSmall] is only for badges,
+ * calendar cells and [overline] headings; sentences start at bodySmall. */
 private val Type=Typography().let{t->t.copy(
-    headlineLarge=t.headlineLarge.tight(FontWeight.Bold),
+    displayLarge=t.headlineMedium.tight(FontWeight.Bold),displayMedium=t.headlineMedium.tight(FontWeight.Bold),displaySmall=t.headlineMedium.tight(FontWeight.Bold),
+    headlineLarge=t.headlineMedium.tight(FontWeight.Bold),
     headlineMedium=t.headlineMedium.tight(FontWeight.Bold),
-    headlineSmall=t.headlineSmall.tight(FontWeight.SemiBold),
-    titleLarge=t.titleLarge.copy(fontWeight=FontWeight.SemiBold),
-    titleMedium=t.titleMedium.copy(fontWeight=FontWeight.SemiBold),
-    titleSmall=t.titleSmall.copy(fontWeight=FontWeight.SemiBold),
-    labelSmall=t.labelSmall.copy(fontWeight=FontWeight.SemiBold,letterSpacing=0.06.em),
+    headlineSmall=t.titleLarge.sized(20,26,FontWeight.SemiBold),
+    titleLarge=t.titleLarge.sized(20,26,FontWeight.SemiBold),
+    titleMedium=t.titleMedium.sized(16,22,FontWeight.SemiBold),
+    titleSmall=t.titleSmall.sized(14,20,FontWeight.SemiBold),
+    bodyLarge=t.bodyLarge.sized(16,24),
+    bodyMedium=t.bodyMedium.sized(14,20),
+    bodySmall=t.bodySmall.sized(12,17),
+    labelLarge=t.labelLarge.sized(14,20),
+    labelMedium=t.labelMedium.sized(12,16),
+    labelSmall=t.labelSmall.sized(11,16,FontWeight.SemiBold),
 )}
+/** Short uppercase section labels; the only text with wide letter spacing. */
+internal val Typography.overline get()=labelSmall.copy(letterSpacing=0.06.em)
+private fun TextStyle.sized(size:Int,line:Int,weight:FontWeight?=fontWeight)=copy(fontSize=size.sp,lineHeight=line.sp,letterSpacing=0.sp,fontWeight=weight)
 private fun TextStyle.tight(weight:FontWeight)=copy(fontWeight=weight,letterSpacing=(-0.02).em)
 
 /** The saved choice decides; "system" follows Android. */
 @Composable fun usesDarkTheme(mode:String):Boolean=mode=="dark" || mode=="system"&&isSystemInDarkTheme()
 @Composable fun FieldNotesTheme(mode:String="system",content: @Composable () -> Unit) {
     MaterialTheme(colorScheme=if(usesDarkTheme(mode)) Dark else Paper,typography=Type,
-        shapes=Shapes(extraSmall=RoundedCornerShape(6.dp),small=ControlShape,medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(24.dp)),content=content)
+        shapes=Shapes(extraSmall=RoundedCornerShape(6.dp),small=ControlShape,medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(24.dp))) {
+        // Text without its own style reads at the web's body size, not Material's 16sp.
+        ProvideTextStyle(MaterialTheme.typography.bodyMedium,content)
+    }
 }

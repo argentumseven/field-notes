@@ -87,7 +87,7 @@ Select a screenshot to see it at full size.
   item categories appropriate to groceries, shopping, household,
   cooking, errands, work or personal content. General/untagged and custom lists
   allow arbitrary labels; moves and type changes retain saved labels. Choose fields
-  such as quantity, store, link, optional price, images and dates. Store groups and filters keep groceries in their own subview. Rolling lists let you
+  such as quantity, store, link, optional price, images and dates. One shared store list keeps every store to one spelling, with a one-tap filter per store. Rolling lists let you
   delete individual items, bulk-delete checked items or reuse their original records while retaining unchecked ones. Image previews use attached
   images only; there are no retailer requests. Rows show creator/activity times.
 - Later & reminders keeps undated ideas and optional follow-up alerts outside occupied calendar time. Searches include titles and content, with category/person/status filters and useful sort fields.

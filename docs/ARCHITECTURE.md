@@ -288,6 +288,17 @@ Server validation and old-editor fences protect series schedules. List membershi
 filters keep checklist entries outside standalone task views; category/store
 metadata is separate from priority, responsibility and working claims.
 
+`store/stores.rs` holds the household store list in its own encrypted table.
+Items keep a plain store name, so older apps, history and exports still read
+them, and the server decides the spelling: writes adopt the defined name, reads
+map former names (aliases) to the current one. Renaming or combining stores
+therefore touches no item. Deleting one clears the name on its items without
+advancing their revisions, so queued edits still apply. `store.create`,
+`store.rename`, `store.merge` and `store.delete` are content commands with the
+usual role, workspace and receipt checks; they answer with a `store` instead of a
+`record`. `Stores.kt` and `apps/admin/stores.js` use the same matching rule, and
+the phone projects its queued store edits the way the server applies them.
+
 `SharedActivity.kt` uses server-created sequence numbers, not phone time.
 Android persists an encrypted delivery intent before posting, reconciles mute
 choices and acknowledges its cursor afterward. Initial history and own writes

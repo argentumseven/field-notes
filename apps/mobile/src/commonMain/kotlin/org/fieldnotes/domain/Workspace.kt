@@ -623,6 +623,7 @@ class Workspace(
                     (c.data["reminders"] as? JsonObject)?.containsKey("timing_version")==true&&!cache.supportsReminderTiming()->"This saved edit needs the newer server’s custom reminder timing. Update the server; the complete edit is kept."
                     c.data.keys.any{it in setOf("note_type","ingredients","instructions","location")}&&!cache.supportsPlannerDetails()->"This saved edit needs newer recipe/location fields. Update the server; the complete edit is kept."
                     c.data.containsKey("item_category")&&!cache.supportsItemContexts()->"This saved item category needs a newer server. Update the server; the complete edit is kept."
+                    c.action.startsWith("store.")&&!cache.supportsStores()->"This saved store edit needs the updated server. Update the server, then reapply it."
                     c.action=="list.unbundle"&&cache.compatibility?.features?.contains("list-unbundle-v1")!=true->"This queued list release requires the updated server. All linked work is retained for review."
                     (c.data.text("category").startsWith("custom:")||c.data["category_override"]==JsonPrimitive(true))&&!cache.supportsHouseholdCategories()->"This saved custom category edit needs the updated server; the whole edit is kept for review."
                     item.parentCreation!=null->"The parent collection could not be created. Review its retained change before this child item."
@@ -633,6 +634,7 @@ class Workspace(
                 try {
                     update { it.copy(outbox = it.outbox.map { p -> if (p.command.operation_id == c.operation_id) p.copy(attempted = true) else p }) }
                     val result = request("/api/commands", WireJson.encodeToJsonElement(c).jsonObject)
+                    if(c.action.startsWith("store.")){update{storeAccepted(it,c,result)};continue}
                     val record = SyncJson.decodeFromJsonElement<Record>(result.getValue("record"))
                     update { state ->
                         val snap = state.snapshot!!
@@ -692,6 +694,24 @@ class Workspace(
         if(refresh)refreshWhileVisible()
     }
 
+    /** A store edit answers with the store instead of a record. Adding a store
+     * someone else already added returns theirs, so later queued edits follow it. */
+    private fun storeAccepted(c:Cache,command:Command,result:JsonObject):Cache {
+        val saved=(result["store"] as? JsonObject)?.let{SyncJson.decodeFromJsonElement<HouseholdStore>(it)}
+        val snap=c.snapshot!!;val gone=if(command.action in setOf("store.merge","store.delete"))command.target else null
+        val stores=snap.stores.filter{it.id!=gone&&it.id!=saved?.id}+listOfNotNull(saved)
+        val removed=if(command.action=="store.delete")snap.stores.firstOrNull{it.id==command.target}else null
+        val records=if(removed==null)snap.records else snap.records.map{withoutStore(it,removed) ?: it}
+        fun follow(id:String)=if(command.action=="store.create"&&saved!=null&&id==command.target)saved.id else id
+        return c.copy(snapshot=snap.copy(records=records,stores=stores,sequence=result.number("sequence")),outbox=c.outbox.filterNot{it.command.operation_id==command.operation_id}.map{next->
+            if(!next.command.action.startsWith("store."))return@map next
+            val target=follow(next.command.target);val into=next.command.data.text("into")
+            val data=if(into.isNotBlank())JsonObject(next.command.data+("into" to follow(into).j()))else next.command.data
+            // The receiving store of a merge advances too, whether or not it was the target.
+            val revision=if(target==saved?.id&&next.command.action!="store.create")saved.revision else next.command.expected_revision
+            next.copy(dependsOn=next.dependsOn.takeUnless{it==command.operation_id},command=next.command.copy(target=target,data=data,expected_revision=revision))
+        })
+    }
     private suspend fun reject(id: String, reason: String) = update { c ->
         val pending = c.outbox.first { it.command.operation_id == id }
         val dependentDrafts = c.drafts.values.filter { it.dependsOn == id }
@@ -705,6 +725,12 @@ class Workspace(
             if (!reapply) c.copy(conflicts = c.conflicts.filterNot { it.command.operation_id == id }) else {
                 val snap = c.snapshot ?: error("Synchronize before reapplying.")
                 val old = conflict.command
+                if(old.action.startsWith("store.")) {
+                    check(snap.actor.role != "viewer") { "Your role is read-only." }
+                    val store=snap.stores.firstOrNull{it.id==old.target}
+                    check(store!=null||old.action=="store.create"){"This store is no longer in the list."}
+                    return@update c.copy(conflicts=c.conflicts.filterNot{it.command.operation_id==id},outbox=c.outbox+Pending(old.copy(operation_id=newId(),epoch=snap.epoch,generation=snap.generation,expected_revision=store?.revision.takeUnless{old.action=="store.create"})))
+                }
                 val current = snap.records.firstOrNull { it.id == old.target }
                 check(current != null || old.action.endsWith(".create")) { "The item was deleted. Copy this text into a new item instead." }
                 check(snap.actor.role != "viewer") { "Your role is read-only." }
@@ -727,8 +753,16 @@ class Workspace(
 data class VisibleRecord(val record: Record, val pending: Boolean = false)
 fun projectRecords(cache: Cache): List<VisibleRecord> {
     val rows = cache.snapshot?.records?.associate { it.id to VisibleRecord(it) }?.toMutableMap() ?: mutableMapOf()
+    var stores = cache.snapshot?.stores.orEmpty()
     for (item in cache.outbox) {
         val c = item.command
+        // Stores are a separate list, see householdStores. Deleting one keeps
+        // its items and leaves them without a store, as the server does.
+        if (c.action.startsWith("store.")) {
+            if(c.action=="store.delete")stores.firstOrNull{it.id==c.target}?.let{gone->for((key,row) in rows.toMap())withoutStore(row.record,gone)?.let{rows[key]=row.copy(record=it)}}
+            stores=applyStoreCommand(stores,c)
+            continue
+        }
         if (c.action.endsWith(".create")) {
             val kind = c.action.substringBefore('.')
             val data = when (kind) {

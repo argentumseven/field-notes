@@ -58,13 +58,13 @@ import org.fieldnotes.domain.*
       val slot=bySlot[key].orEmpty()
       if(date<today&&slot.isEmpty())continue
       Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)){Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-       Text(name.uppercase(),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+       Text(name.uppercase(),style=MaterialTheme.typography.overline,color=MaterialTheme.colorScheme.onSurfaceVariant)
        for(r in slot)MealCard(r,zone,shopping,open)
        if(slot.isEmpty()&&canCreate)QuietButton(onClick={selectDay(date.toString());createAt("dinner",clock)},modifier=Modifier.semantics{contentDescription="Plan ${name.lowercase()} on ${friendlyDate(date)}"}){Text("+ $name")}
        else if(slot.isEmpty())Text("—",color=MaterialTheme.colorScheme.onSurfaceVariant)
       }}
      }
-     bySlot["other"]?.takeIf{it.isNotEmpty()}?.let{other->Text("PREP & OTHER",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);for(r in other)MealCard(r,zone,shopping,open)}
+     bySlot["other"]?.takeIf{it.isNotEmpty()}?.let{other->Text("PREP & OTHER",style=MaterialTheme.typography.overline,color=MaterialTheme.colorScheme.onSurfaceVariant);for(r in other)MealCard(r,zone,shopping,open)}
     }
    }
   }
@@ -85,7 +85,7 @@ import org.fieldnotes.domain.*
    Column(Modifier.padding(horizontal=12.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
     Text(r.data.text("title"),style=MaterialTheme.typography.titleSmall)
     Text(if(r.flag("all_day"))"All day" else clock(start),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    if(facts.isNotEmpty())Text(facts.joinToString(" · "),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(facts.isNotEmpty())Text(facts.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
   }
  }

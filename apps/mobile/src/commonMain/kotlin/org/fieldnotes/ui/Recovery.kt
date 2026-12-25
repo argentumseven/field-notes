@@ -195,8 +195,8 @@ import org.fieldnotes.domain.*
             val diff=HistoryChange(field.field,field.label,field.before,field.after)
             Text("Current: ${historyValue(diff,field.before,zone,use24Hour)}",style=MaterialTheme.typography.bodySmall)
             Text("Saved: ${historyValue(diff,field.after,zone,use24Hour)}",style=MaterialTheme.typography.bodySmall)
-            if(field.truncated)Text("Excerpt; full saved value is restored.",style=MaterialTheme.typography.labelSmall)
+            if(field.truncated)Text("Excerpt; full saved value is restored.",style=MaterialTheme.typography.bodySmall)
         }
-        if(details&&change.total_fields>change.changes.size)Text("${change.changes.size} of ${change.total_fields} changed fields shown.",style=MaterialTheme.typography.labelSmall)
+        if(details&&change.total_fields>change.changes.size)Text("${change.changes.size} of ${change.total_fields} changed fields shown.",style=MaterialTheme.typography.bodySmall)
     }}
 }

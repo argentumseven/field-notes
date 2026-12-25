@@ -41,7 +41,7 @@ import org.fieldnotes.domain.*
                 Text("${progress.done}/${progress.total} tasks · ${projectStateLabel(record,progress)} · ${progress.overdue} overdue",style=MaterialTheme.typography.bodyMedium)
             }else if(record.data.text("project_id").isNotBlank())Text("In "+(cache.projectGraph().project(record)?.data?.text("title") ?: "Project"),style=MaterialTheme.typography.labelMedium)
             if(record.data.text("notes").isNotBlank())Text(record.data.text("notes"),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Text(recordHistory(cache,record,TimeZone.currentSystemDefault(),compact=true),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(recordHistory(cache,record,TimeZone.currentSystemDefault(),compact=true),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(writable)SecondaryButton(onClick=edit){Text(if(record.kind=="list")"List settings" else "Project settings")}
         }
     }
@@ -163,7 +163,11 @@ import org.fieldnotes.domain.*
     val rows=projectRecords(state.cache);val all=rows.filter { it.record.kind=="task"&&it.record.data.text("project_id")==list.id }
     val fields=listFields(list);val writable=state.cache.snapshot!!.actor.role!="viewer"
     val finished=list.flag("items_are_tasks")&&state.cache.projectGraph().project(list)?.data?.text("status")=="archived"
-    var query by rememberSaveable(list.id){mutableStateOf("")};var store by rememberSaveable(list.id){mutableStateOf("*")};var itemCategoryFilter by rememberSaveable(list.id){mutableStateOf("all")};var sort by rememberSaveable(list.id){mutableStateOf("title")};var status by rememberSaveable(list.id){mutableStateOf("open")}
+    var query by rememberSaveable(list.id){mutableStateOf("")};var storeChoice by rememberSaveable(list.id){mutableStateOf("*")};var itemCategoryFilter by rememberSaveable(list.id){mutableStateOf("all")};var sort by rememberSaveable(list.id){mutableStateOf("title")};var status by rememberSaveable(list.id){mutableStateOf("open")}
+    val stores=householdStores(state.cache,rows);val storeNames=remember(stores){StoreNames(stores)};fun storeName(record:Record)=storeNames.of(record)
+    // Someone may rename or merge the store this list is filtered by.
+    val store=if("store" !in fields)"*" else if(storeChoice=="*")storeChoice else storeNames.shown(storeChoice)
+    var managingStores by rememberSaveable(list.id){mutableStateOf(false)}
     var confirmAction by remember { mutableStateOf<String?>(null) };var changingChecked by remember { mutableStateOf(false) }
     var filtersOpen by rememberSaveable(list.id){mutableStateOf(false)}
     var descriptionOpen by rememberSaveable(list.id){mutableStateOf(false)}
@@ -173,8 +177,7 @@ import org.fieldnotes.domain.*
     var unbundleContents by remember(list.id){mutableStateOf<List<Record>?>(null)}
     var unbundleRevision by remember(list.id){mutableStateOf(0L)}
     val canUnbundle=state.cache.compatibility?.features?.contains("list-unbundle-v1")==true
-    LaunchedEffect(fields,store){storeChanged(if("store" in fields&&store!="*")store else "");if("store" !in fields){store="*"};if(sort !in setOf("title","added","updated","item_category")+fields.filter{it !in setOf("notes","images","store","link_url")})sort="title"}
-    val stores=all.map { storeName(it.record) }.distinct().sortedWith(compareBy { it.lowercase() })
+    LaunchedEffect(fields,store){storeChanged(if("store" in fields&&store!="*")store else "");if("store" !in fields){storeChoice="*"};if(sort !in setOf("title","added","updated","item_category")+fields.filter{it !in setOf("notes","images","store","link_url")})sort="title"}
     val matching=all.filter { row->val d=row.record.data;itemCategoryMatches(d.text("item_category"),itemCategoryFilter)&&("store" !in fields||store=="*"||storeName(row.record)==store)&&(listOf(d.text("title"),d.text("notes"),d.text("store"),d.text("quantity"),d.text("link_url"),d.text("price"),d.text("item_category")).joinToString(" ").contains(query,true)) }
     val filtered=matching.filter { status=="all"||((it.record.data.text("status")=="done")==(status=="done")) }
     val comparator=Comparator<VisibleRecord> { a,b->
@@ -194,9 +197,14 @@ import org.fieldnotes.domain.*
                 if(list.data.text("notes").length>80||list.data.text("notes").contains('\n'))ExpandButton(if(descriptionOpen)"Less description" else "Full description",descriptionOpen,{descriptionOpen=!descriptionOpen})
             }
             InputField(query,{query=it},label={Text("Search titles and item content")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus();keyboard?.hide()}),modifier=Modifier.fillMaxWidth())
+            if("store" in fields)StoreFilter(all.map{storeName(it.record) to (it.record.data.text("status")=="done")},store){storeChoice=it;storeChanged(if(it=="*")"" else it)}
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if("store" in fields)ViewChoice("Store",store,listOf("*" to "All stores")+stores.map { it to it.ifBlank { "No store yet" } }){store=it;storeChanged(if(it=="*")"" else it)}
                 ExpandButton("List options",filtersOpen,{filtersOpen=!filtersOpen})
+                if("store" in fields&&writable)SecondaryButton(onClick={managingStores=true}){Text("Edit stores")}
+                // Lists made before stores existed keep their own field choice until someone taps this.
+                if("store" !in fields&&writable&&list.data.text("template")=="groceries"&&state.cache.supportsPlannerV3())SecondaryButton(onClick={
+                    model.enqueueAsync("list.update",list.id,obj("fields" to JsonArray(listFieldLabels.keys.filter{it in fields+"store"}.map{it.j()})),list.revision)
+                }){Text("Use stores on this list")}
             }
             if(filtersOpen)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 ViewChoice("Show",status,listOf("open" to "Unchecked","all" to "All items","done" to "Checked")){status=it}
@@ -215,16 +223,17 @@ import org.fieldnotes.domain.*
                     SecondaryButton(onClick={checkedSelection=state.cache.snapshot!!.basis to checked.map{it.record};confirmAction="clear"},enabled=checked.isNotEmpty(),dangerous=true){Text("Delete checked (${checked.size})")}
                 }
             }
-            if(query.isNotBlank()||store!="*"||status!="open"||itemCategoryFilter!="all")SecondaryButton(onClick={query="";store="*";status="open";itemCategoryFilter="all";storeChanged("")}){Text("Clear filters")}
-            Text("${sorted.size} of ${all.size} items · "+when(status){"all"->"All items";"done"->"Checked";else->"${all.count { it.record.data.text("status")!="done" }} unchecked"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(filtersOpen&&(store!="*"||query.isNotBlank()))Text("Cleanup applies to this search and ${store.ifBlank{"No store yet"}.takeIf{it!="*"} ?: "all stores"}, including hidden checked items.",style=MaterialTheme.typography.labelSmall)
-            if(list.data["notify_additions"]==JsonPrimitive(false)||list.data.text("template")!="groceries"&&list.data["item_reminders"]==JsonPrimitive(false))Text(listOfNotNull(if(list.data["notify_additions"]==JsonPrimitive(false))"Item-addition alerts muted" else null,if(list.data.text("template")!="groceries"&&list.data["item_reminders"]==JsonPrimitive(false))"Scheduled item reminders muted" else null).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
-            if(!filtersOpen&&itemCategoryFilter!="all")Text("Showing category: "+(if(itemCategoryFilter=="none")"Uncategorized" else itemCategoryFilter.removePrefix("value:")),style=MaterialTheme.typography.labelSmall)
+            // "All stores" already undoes a store choice on its own.
+            if(query.isNotBlank()||status!="open"||itemCategoryFilter!="all")SecondaryButton(onClick={query="";storeChoice="*";status="open";itemCategoryFilter="all";storeChanged("")}){Text("Clear filters")}
+            Text("${sorted.size} of ${all.size} items · "+when(status){"all"->"All items";"done"->"Checked";else->"${matching.count { it.record.data.text("status")!="done" }} unchecked"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(filtersOpen&&(store!="*"||query.isNotBlank()))Text("Cleanup applies to this search and ${store.ifBlank{"items without a store"}.takeIf{it!="*"} ?: "all stores"}, including hidden checked items.",style=MaterialTheme.typography.bodySmall)
+            if(list.data["notify_additions"]==JsonPrimitive(false)||list.data.text("template")!="groceries"&&list.data["item_reminders"]==JsonPrimitive(false))Text(listOfNotNull(if(list.data["notify_additions"]==JsonPrimitive(false))"Item-addition alerts muted" else null,if(list.data.text("template")!="groceries"&&list.data["item_reminders"]==JsonPrimitive(false))"Scheduled item reminders muted" else null).joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+            if(!filtersOpen&&itemCategoryFilter!="all")Text("Showing category: "+(if(itemCategoryFilter=="none")"Uncategorized" else itemCategoryFilter.removePrefix("value:")),style=MaterialTheme.typography.bodySmall)
         }}
         if(list.data.text("template")=="groceries"&&state.cache.supportsMealGroceries())item("meal-groceries"){MealGroceryPanel(model,state,list)}
         if(sorted.isEmpty())item { EmptyState(FieldIcons.Lists,when{all.isEmpty()->"Your list is ready. Add an item to get started.";matching.isEmpty()->"No items match these search, store or item category filters. Use Clear filters to return to the list.";status=="open"->"Everything in this view is checked. Show checked items or use Delete checked to clean up.";else->"No checked items in this view. Choose Unchecked to continue."}) }
         for((name,items) in groups){
-            if("store" in fields&&store=="*")item("store:$name"){Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=2.dp)){Text(name.ifBlank { "No store yet" },Modifier.weight(1f),style=MaterialTheme.typography.titleSmall);Text(items.size.toString(),style=MaterialTheme.typography.labelMedium)}}
+            if("store" in fields&&store=="*")item("store:$name"){Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=2.dp)){Text(name.ifBlank { "No store" },Modifier.weight(1f),style=MaterialTheme.typography.titleSmall);Text(items.size.toString(),style=MaterialTheme.typography.labelMedium)}}
             items(items,key={it.record.id}){row->
                 val d=row.record.data;val done=d.text("status")=="done"
                 Panel(onClick={focus.clearFocus();open(row.record.id)},modifier=Modifier.fillMaxWidth().testTag("checklist-row-"+row.record.id)) { Row(Modifier.padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -234,7 +243,7 @@ import org.fieldnotes.domain.*
                         val details=buildList { itemCategory(row.record).takeIf{it.isNotBlank()}?.let{add(it)};if("quantity" in fields&&d.text("quantity").isNotBlank())add(d.text("quantity"));if("store" in fields&&storeName(row.record).isNotBlank())add(storeName(row.record));if("price" in fields&&priceLabel(d).isNotBlank())add(priceLabel(d));if("link_url" in fields&&d.text("link_url").isNotBlank())add(d.text("link_url").substringAfter("://").substringBefore('/'));if(row.pending)add("Queued") }
                         if(details.isNotEmpty())Text(details.joinToString(" · "),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.primary)
                         if("notes" in fields&&d.text("notes").isNotBlank())Text(d.text("notes"),style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(recordHistory(state.cache,row.record,TimeZone.currentSystemDefault(),compact=true,use24Hour=device.use24Hour),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(recordHistory(state.cache,row.record,TimeZone.currentSystemDefault(),compact=true,use24Hour=device.use24Hour),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if("images" in fields)rows.firstOrNull { it.record.kind=="image"&&it.record.data.text("task_id")==row.record.id }?.let { attachment ->Box(Modifier.padding(start=6.dp).size(48.dp).clip(RoundedCornerShape(8.dp))){image(attachment)} }
                     if(writable)IconControl(quiet=true,onClick={removing=state.cache.snapshot!!.basis to row.record}){Icon(Icons.Outlined.Delete,"Delete item "+d.text("title"),tint=MaterialTheme.colorScheme.error)}
@@ -260,6 +269,7 @@ import org.fieldnotes.domain.*
         }},confirmButton={PrimaryButton(shape=ControlShape,enabled=!changingChecked,onClick={changingChecked=true;model.launch {try {if(reuse)model.reuseCheckedItems(selection.second,selection.first)else model.clearCheckedItems(selection.second,selection.first);confirmAction=null;model.sync()}finally{changingChecked=false}}}){Text(if(reuse)"Uncheck and reuse" else "Delete checked")}},dismissButton={SecondaryButton(enabled=!changingChecked,onClick={confirmAction=null}){Text("Keep items")}})
     }
     removing?.let{selection->RemoveItemDialog(model,selection,{removing=null},{removing=null})}
+    if(managingStores)StoresDialog(model,state){managingStores=false}
 }
 
 private val itemKeys=setOf("project_id","title","notes","quantity","store","category","item_category","link_url","price","currency","due","planned_for","priority","estimate_minutes","assignee","reminders","reminder_options")
@@ -290,6 +300,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
         if(state.cache.supportsItemContexts()||data.containsKey("item_category"))ItemCategoryPicker(context,data.text("item_category"),writable&&state.cache.supportsItemContexts()){set("item_category",it.j())}
         else Text("Update the server to add item categories. Existing labels and content are kept.",style=MaterialTheme.typography.bodySmall)
         for((field,label) in listOf("quantity" to "Quantity","store" to "Store","link_url" to "Web link","price" to "Price"))if(field in fields) {
+            if(field=="store"){StoreField(householdStores(state.cache),data.text("store"),writable){set("store",it.j())};continue}
             InputField(data.text(field),{set(field,it.take(if(field=="link_url")2048 else 80).j())},label={Text(label)},enabled=writable,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=if(field=="price")KeyboardType.Decimal else if(field=="link_url")KeyboardType.Uri else KeyboardType.Text))
             if(field=="price")InputField(data.text("currency","USD"),{set("currency",it.uppercase().take(3).j())},label={Text("Currency")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=writable)
             if(field=="link_url"&&data.text(field).startsWith("http"))SecondaryButton(onClick={device.openLink(data.text(field))}){Text("Open link in browser")}
@@ -323,7 +334,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
         if(writable&&list.data.text("template")!="groceries")ReminderEditor(rules,Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,model::newId,device.use24Hour,device.previewSound,
             reminderEditorSettings(model,state,reminderOptions(Record(id,"task",revision,data)) ?: ReminderOptions(),true,device){set("reminder_options",reminderOptionsData(it))}.copy(anchored=hasReminderAnchor(Record(id,"task",revision,data)))){set("reminders",reminderData(it))}
         if(record!=null) {
-            Text(recordHistory(state.cache,record,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(recordHistory(state.cache,record,TimeZone.currentSystemDefault()),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(writable){InputField(comment,{comment=it.take(8192)},label={Text("Add a comment")},minLines=2,modifier=Modifier.fillMaxWidth());SecondaryButton(onClick={model.enqueueAsync("comment.create",model.newId(),obj("task_id" to id.j(),"body" to comment.j()),null,basis);comment=""},enabled=comment.isNotBlank()){Text("Post comment")}}
             projectRecords(state.cache).filter { it.record.kind=="comment"&&it.record.data.text("task_id")==id }.sortedBy { it.record.data.number("created_at") }.forEach { Text("${it.record.data.text("author")} · ${it.record.data.text("body")}",style=MaterialTheme.typography.bodySmall) }
             if(revision!=record.revision&&visible?.pending!=true) { Text("Changed elsewhere. Your draft is kept.",color=MaterialTheme.colorScheme.error);SecondaryButton(onClick={revision=record.revision}){Text("Keep my edits for a new save")};SecondaryButton(onClick={dataJson=itemEditingData(record.data).toString();revision=record.revision;dirty=false;model.launch{model.discardDraft(id)}}){Text("Use latest version")} }

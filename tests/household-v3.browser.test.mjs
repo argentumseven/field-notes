@@ -120,7 +120,7 @@ test("task filters, grocery store subviews, later notes and irregular event cont
         exact: true,
       })
       .click();
-    await page.getByLabel("Store", { exact: true }).selectOption("Costco");
+    await page.locator(".store-chip", { hasText: "Costco" }).click();
     assert.match(await page.locator(".checklist-items").innerText(), /Bananas/);
     assert.doesNotMatch(
       await page.locator(".checklist-items").innerText(),

@@ -35,6 +35,5 @@ fun plannerTasks(cache:Cache):List<VisibleRecord> {
     val rows=projectRecords(cache);val lists=rows.filter { it.record.kind=="list"&&!it.record.flag("items_are_tasks") }.map { it.record.id }.toSet()
     return rows.filter { it.record.kind=="task"&&it.record.data.text("project_id") !in lists }
 }
-fun storeName(record:Record)=record.data.text("store").trim()
 fun supportsReminderEditor(cache:Cache,record:Record)=projectRecords(cache).none { it.record.id==record.data.text("project_id")&&it.record.kind=="list"&&it.record.data.text("template")=="groceries" }
 fun allowsItemReminders(cache:Cache,record:Record)=supportsReminderEditor(cache,record)&&projectRecords(cache).firstOrNull { it.record.id==record.data.text("project_id")&&it.record.kind=="list" }?.record?.data?.get("item_reminders")!=kotlinx.serialization.json.JsonPrimitive(false)

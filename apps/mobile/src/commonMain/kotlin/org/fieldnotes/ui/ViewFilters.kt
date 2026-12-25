@@ -32,7 +32,7 @@ import org.fieldnotes.domain.*
         ViewChoice("Priority",value.priority.toString(),listOf("0" to "Any priority")+(1..4).map{it.toString() to priorityName(it)}){changed(value.copy(priority=it.toInt()))}
     }
 }
-@Composable internal fun ColumnScope.CollectionLibrary(cache:Cache,kinds:List<String>,writable:Boolean,open:(String)->Unit,edit:(Record)->Unit,header:@Composable ()->Unit={}) {
+@Composable internal fun ColumnScope.CollectionLibrary(cache:Cache,kinds:List<String>,writable:Boolean,open:(String)->Unit,edit:(Record)->Unit,stores:()->Unit={},header:@Composable ()->Unit={}) {
     val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current
     var query by rememberSaveable(kinds.joinToString()){mutableStateOf("")};var template by rememberSaveable{mutableStateOf("*")};var category by rememberSaveable{mutableStateOf("")};var sort by rememberSaveable{mutableStateOf("title")};var projectState by rememberSaveable{mutableStateOf("current")}
     val records=workspaceContainers(cache).filter { val r=it.record;r.kind in kinds&&(r.kind!="project"||projectState=="all"||if(projectState=="current")r.data.text("status","active")!="archived" else r.data.text("status","active")==projectState)&&(r.data.text("title")+" "+r.data.text("notes")).contains(query,true)&&(template=="*"||r.kind!="list"||(if(r.flag("items_are_tasks"))"tasks" else r.data.text("template","general"))==template)&&(category.isBlank()||categoryKey(r.data.text("category","general"))==categoryKey(category)) }.let{if(sort=="updated")it.sortedByDescending{r->if(r.record.kind=="project")cache.projectGraph().rollup(r.record,kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date.toString()).activity else r.record.data.number("last_activity_at",r.record.data.number("updated_at"))}else it}
@@ -45,6 +45,7 @@ import org.fieldnotes.domain.*
         if("project" in kinds&&cache.supportsProjects())ViewChoice("Project state",projectState,listOf("current" to "Current projects","active" to "Active","on_hold" to "On hold","archived" to "Finished","all" to "All projects"),short=true){projectState=it}
         ViewChoice("Category",category,listOf("" to "All categories")+categoryFilterChoices(cache),short=true){category=it}
         ViewChoice("Sort",sort,listOf("title" to "Name A–Z","updated" to "Recently changed")){sort=it}
+        if("list" in kinds&&writable)SecondaryButton(onClick=stores){Text("Edit stores")}
     }
         }}
         if(records.isEmpty())item{EmptyState(FieldIcons.Lists,"Nothing matches these filters. Change a filter or create a new collection.")}

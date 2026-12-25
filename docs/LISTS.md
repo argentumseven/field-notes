@@ -39,7 +39,8 @@ the separate checkbox is gone, and the stored flag follows the type.
   - On a grocery list, "2 red onions" becomes **Red onions** with quantity 2.
     It also gets a first aisle guess (Produce) from whole-word matches.
   - On a shopping list, a pasted link becomes the item's web link. The item is
-    titled from the page address and gets the shop's name as its store.
+    titled from the page address and gets the matching store from the household
+    list, or else the site's name.
 - **Aisle groups** are a display guess when an item has no item category. They
   never change the stored item. The default grouping is the first one the items
   can fill. A **Group by** you pick yourself stays for that list until the page
@@ -162,17 +163,38 @@ activity without changing its content revision. Old records created before this
 metadata existed may lack a creator/time; those show unavailable values instead
 of inventing history. Queued local changes remain visibly queued until accepted.
 
-## Store groups, filters and notices
+## Stores
 
-Existing field choices stay unchanged across updates; enable Store in List settings
-for an older grocery list. Hidden fields keep their stored values.
+The household has one list of stores. Items pick from it, so a store has one
+spelling everywhere.
 
-List items stay in their list rather than Tasks/Focus/Assignments. Store is a
-first-class grocery field: group all stores or select one, then add an item with
-that store prefilled. Search titles and all item text; filter checked state and
+- **Filter.** Lists that use stores show one button per store with the number of
+  unchecked items there, plus **All stores** and **No store**. New items start in
+  the store being shown.
+- **Pick, don't type.** An item offers the existing stores and **Add a store…**.
+  Upper and lower case, spaces and punctuation never make a second store:
+  "trader joes" is Trader Joe's. A likely typo asks "Did you mean Costco?".
+- **Edit stores**, on the Lists page and in each list, adds, renames and deletes
+  stores. Everyone except viewers can use it.
+  - Every store can be deleted. Its items stay on their lists without a store.
+  - Renaming a store changes it on all its items. Giving it the name of another
+    store offers to combine the two, which is how to clean up an old typo.
+- **First start after the update.** Names already typed on items become the store
+  list. Spellings that differ only in case, spaces or punctuation are joined
+  under the most used one. Real typos stay separate until you combine them.
+- **Older grocery lists** keep their saved fields. If Store is off, the list shows
+  **Use stores on this list**, which turns it on. Hidden fields keep their values.
+- **Offline.** Phones queue store edits. An item saved offline with a store that
+  someone deleted meanwhile brings that store back, instead of losing the choice.
+- **Older phone apps** still type a free name. The server gives it the household
+  spelling, or adds it to the list when it is new.
+
+## Groups, filters and notices
+
+List items stay in their list rather than Tasks/Focus/Assignments. Search titles and all item text; filter checked state and
 sort by the enabled fields. **Delete checked** respects search/store filters
 independently of which checked state is displayed. **Clear filters** offers a
-direct way out of an empty filtered view. On Android, Store stays visible while
+direct way out of an empty filtered view. On Android, stores stay visible while
 sorting/history sit under **List options**.
 
 List settings separately offer **Notify when items are added** and **Scheduled

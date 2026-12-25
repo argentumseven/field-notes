@@ -37,7 +37,7 @@ import org.fieldnotes.domain.*
             if(note.record.flag("on_radar"))Text(reminderSet(note.record)?.interval?.let{"Repeat every ${it.amount} ${it.unit}"} ?: note.record.data.number("remind_at").takeIf { it>0 }?.let{val local=kotlinx.datetime.Instant.fromEpochSeconds(it).toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault());"Remind ${friendlyDate(local.date)} · ${friendlyTime(local.time)}"} ?: reminderSet(note.record)?.repeat?.let{"Repeating time-window reminder"} ?: "Someday · no reminder",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
             Text(note.record.data.text("title"),style=MaterialTheme.typography.titleMedium)
             Text(note.record.data.text("ingredients").ifBlank{note.record.data.text("body")}.take(180),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(recordHistory(cache,note.record,kotlinx.datetime.TimeZone.currentSystemDefault()),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(recordHistory(cache,note.record,kotlinx.datetime.TimeZone.currentSystemDefault()),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text(if(note.record.isRecipe())"Open recipe ›" else "Open note ›",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
         }}}
     }

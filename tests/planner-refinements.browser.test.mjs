@@ -181,7 +181,7 @@ test("household aliases stay intact and rolling-list reuse preserves changed ite
         exact: true,
       })
       .click();
-    await page.getByLabel("Store", { exact: true }).selectOption("Costco");
+    await page.locator(".store-chip", { hasText: "Costco" }).click();
     await page
       .getByRole("button", { name: "Reuse checked (1)", exact: true })
       .click();

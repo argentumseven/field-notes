@@ -177,20 +177,34 @@ function quickAddForm(list, info, view, finished = false) {
   add.type = "submit";
   add.title = "Add what you typed, or open every field when the box is empty";
   field.disabled = add.disabled = finished;
-  form.append(field, add);
+  // New items join the store being shown; otherwise the last one picked here.
+  let shop = null;
+  form.append(field);
+  if (fieldsOf(list).includes("store") && householdStores().length) {
+    shop = select(
+      "Store for new items",
+      [["", "No store"], ...householdStores().map((s) => [s.name, s.name])],
+      "",
+    ).node;
+    shop.setAttribute("aria-label", "Store for new items");
+    shop.value = view.store
+      ? view.store === "__none"
+        ? ""
+        : view.store
+      : FieldStores.find(householdStores(), view.addStore)?.name || "";
+    shop.onchange = () => (view.addStore = shop.value);
+    shop.disabled = finished;
+    form.append(shop);
+  }
+  form.append(add);
   form.onsubmit = async (event) => {
     event.preventDefault();
     const data = quickItem(list, field.value);
     if (!data)
-      return editListItem(
-        list,
-        null,
-        view.store === "__none" ? "" : view.store,
-      ).catch((e) => {
+      return editListItem(list, null, shop?.value || "").catch((e) => {
         if (!(e instanceof DialogCanceled)) notice(e.message);
       });
-    if (view.store && view.store !== "__none" && fieldsOf(list).includes("store") && !data.store)
-      data.store = view.store;
+    if (shop?.value && !data.store) data.store = shop.value;
     // Saving redraws the page, so the draft is cleared first and only put
     // back if the item could not be added.
     const typed = field.value;
@@ -239,7 +253,9 @@ function quickItem(list, text) {
       ...data,
       title: (slug && !/^\d+$/.test(slug) ? slug : url.hostname).slice(0, 240),
       link_url: link,
-      ...(fields.includes("store") ? { store: url.hostname.replace(/^www\./, "").slice(0, 120) } : {}),
+      ...(fields.includes("store")
+        ? { store: FieldStores.fromHost(householdStores(), url.hostname) }
+        : {}),
     };
   }
   if (type === "groceries" || (fields.includes("quantity") && type !== "tasks")) {
@@ -639,6 +655,8 @@ function renderCollections(root) {
   if (mayWrite())
     for (const kind of kinds)
       tools.append(button("New " + kind, () => newCollection(kind), "primary"));
+  if (kinds.includes("list") && mayWrite())
+    tools.append(button("Edit stores", manageStores));
   root.append(tools);
   const choice = (label, key, options) => {
     const n = select(label, options, view[key]),
@@ -894,6 +912,10 @@ function renderChecklist(root, list) {
     info = listTypeInfo[type],
     all = records("task").filter((t) => t.data.project_id === list.id);
   if (!fields.includes("store")) view.store = "";
+  // Someone may rename or merge the store this page is filtered by.
+  if (view.store && view.store !== "__none")
+    view.store =
+      FieldStores.find(householdStores(), view.store)?.name || view.store;
   view.itemCategory ??= "all";
   const groups = info.groups.filter(
     ([key]) =>
@@ -912,7 +934,7 @@ function renderChecklist(root, list) {
                 (t) => t.data.item_category || FieldMeals.aisleFor(t.data.title),
               )
             : key === "store"
-              ? all.some((t) => (t.data.store || "").trim())
+              ? all.some((t) => t.data.store)
               : key === "item_category"
                 ? false
                 : true,
@@ -924,9 +946,6 @@ function renderChecklist(root, list) {
     )
   )
     view.sort = "title";
-  const stores = [...new Set(all.map((t) => (t.data.store || "").trim()))].sort(
-    (a, b) => a.localeCompare(b),
-  );
   const filters = el("div", "view-filters"),
     results = el("section", "checklist-items");
   const search = input("Search this list", view.query, "search");
@@ -948,16 +967,6 @@ function renderChecklist(root, list) {
     view.query = search.node.value;
     draw();
   };
-  if (fields.includes("store"))
-    choose(
-      "Store",
-      [
-        ["*", "All stores"],
-        ...stores.map((store) => [store || "__none", store || "No store yet"]),
-      ],
-      view.store || "*",
-      (value) => (view.store = value === "*" ? "" : value),
-    );
   choose(
     "Show",
     [
@@ -1039,6 +1048,29 @@ function renderChecklist(root, list) {
       ),
     );
   if (mayWrite()) root.append(quickAddForm(list, info, view, finished));
+  if (fields.includes("store")) {
+    root.append(
+      storeFilter(all, view.store, (value) => {
+        view.store = value;
+        render();
+      }),
+    );
+  } else if (type === "groceries" && mayWrite()) {
+    // Lists made before stores existed keep their own field choice.
+    const offer = el("p", "store-offer");
+    offer.append(
+      "Shop at more than one place? ",
+      button("Use stores on this list", () =>
+        mutate(
+          "list.update",
+          list.id,
+          { fields: [...fields, "store"] },
+          list.revision,
+        ),
+      ),
+    );
+    root.append(offer);
+  }
   if (all.length) root.append(filters);
   // Bulk actions on checked items stay visible in every view: they also act
   // on checked rows that the current filter hides.
@@ -1080,8 +1112,7 @@ function renderChecklist(root, list) {
     return (
       itemCategoryMatches(d.item_category, view.itemCategory) &&
       (!view.store ||
-        (d.store || "").trim() ===
-          (view.store === "__none" ? "" : view.store)) &&
+        (d.store || "") === (view.store === "__none" ? "" : view.store)) &&
       (!view.query ||
         [
           d.title,
@@ -1138,7 +1169,7 @@ function renderChecklist(root, list) {
     const groupOf = (item) => {
       const d = item.data;
       if (view.group === "store")
-        return view.store ? "" : (d.store || "").trim() || "No store yet";
+        return view.store ? "" : d.store || "No store";
       // An uncategorized grocery item is shelved by its name's likely aisle;
       // this only orders the view and never changes the item.
       if (view.group === "aisle")
@@ -1159,7 +1190,7 @@ function renderChecklist(root, list) {
           : String(aisles.indexOf(name) + 1 || 50).padStart(2, "0") + name
         : view.group === "due"
           ? String(dueOrder.indexOf(name))
-          : ["No store yet", "Uncategorized"].includes(name)
+          : ["No store", "Uncategorized"].includes(name)
             ? "~~"
             : name === "Unassigned"
               ? ""
@@ -1199,7 +1230,7 @@ function renderChecklist(root, list) {
       let lastGroup = null;
       for (const item of rows) {
         const d = item.data,
-          store = (d.store || "").trim(),
+          store = d.store || "",
           group = done ? "" : groupOf(item);
         if (group && lastGroup !== group) {
           const heading = el("div", "store-heading");
@@ -1434,6 +1465,16 @@ async function editListItem(list, record, initialStore = "") {
     });
   for (const key of schema) {
     if (key === "images") continue;
+    if (key === "store") {
+      fields.push({
+        key,
+        label: "Store",
+        options: [["", "No store"]],
+        value: "",
+        required: false,
+      });
+      continue;
+    }
     if (key === "assignee") {
       fields.push({
         key,
@@ -1491,13 +1532,17 @@ async function editListItem(list, record, initialStore = "") {
     },
     reminderDirty = false;
   let reminderOptions = FieldReminders.optionsFor(record, "task");
-  let classification;
+  let classification, shop;
   await formDialog(
     record ? (mayWrite() ? "Edit item" : "View item") : "New item",
     list.data.title,
     fields,
     async (v) => {
-      const data = { ...v, item_category: classification.value };
+      const data = {
+        ...v,
+        item_category: classification.value,
+        ...(shop ? { store: shop.value() } : {}),
+      };
       for (const key of ["priority", "estimate_minutes"])
         if (key in data) data[key] = Number(data[key] || 0);
       if (data.currency) data.currency = data.currency.toUpperCase();
@@ -1525,6 +1570,7 @@ async function editListItem(list, record, initialStore = "") {
         mayWrite(),
       );
       nodes.title.after(classification.root);
+      if (nodes.store) shop = storePicker(nodes.store, d.store, mayWrite());
       if (record && mayWrite())
         body.append(
           button(
