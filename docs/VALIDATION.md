@@ -1,11 +1,23 @@
 # Implementation and validation record
 
-## 0.13.0 household stores, phone look, quiet background updates — prepared 2026-12-25
+## 0.13.0 household stores, phone look, quiet background updates — released 2026-12-25
 
-Server, web and Android changes on top of the published 0.12.1. The source is
-0.13.0 / Android code 33. Upgrades from an installed 0.12.1 are allowed. Update the
-server after the matching APK is published, because the server build downloads it.
-Paired phones are then offered the update by their server.
+**Published:** [v0.13.0](https://github.com/argentumseven/field-notes/releases/tag/v0.13.0),
+Android code 33, release-signed ARM64 APK, built from the clean source
+`4fb4a73945ee0717a65fb6a48ff9e95d5f62e252`.
+
+- APK SHA-256: `8f99d47c69975c4f939d62efefa10acf0f4b32f9e6c1bc837c6a1867797df84f`,
+  signed with the pinned certificate `7ec150…7c29`.
+- [Publication run](https://github.com/argentumseven/field-notes/actions/runs/51827270283):
+  its first attempt stopped because the tag was not pushed yet; the second verified
+  and published all four files. The public download was fetched again and verified.
+- The operator supplied the signing key for this build. It was kept outside the
+  checkout and deleted from the builder after signing.
+- No Linux bundle was built and no installed server was upgraded here.
+
+Server, web and Android changes on top of the published 0.12.1. Upgrades from an
+installed 0.12.1 are allowed. Paired phones are offered the update by their server
+after it is upgraded.
 
 Release checks at 0.13.0 (automated, this container):
 - `check-versions.py` agrees. `npm test` 151 of 151, browser suite 55 of 55,
@@ -77,7 +89,6 @@ Not done:
   Alarm timing in Doze, restarting the service from the background, widget redraws
   in a real launcher and battery use are therefore not verified. The device tests
   compile but were not run.
-- No signed release APK.
 - To check on a phone: leave it asleep for two hours, turn the screen on and watch
   the widget's "Checked" time move to now within a few seconds; switch Wi-Fi off
   and on and confirm the notification text does not change; compare battery use
@@ -113,8 +124,7 @@ Verification (automated, this container):
 Not done:
 - No emulator, physical phone or GrapheneOS check. The device test that filters by
   store was changed and compiled, not run. Widget sizes were not seen in a launcher.
-- No signed release APK. The store list needs the updated server; the phone screens
-  need the new app.
+- The store list needs the updated server; the phone screens need the new app.
 
 ## 0.12.1 web workflow and layout pass, retired-signer message — released 2026-12-06
 
