@@ -189,8 +189,15 @@ async function api(path, body, method, live = () => true) {
     updateSync();
     throw Error("Server unavailable. Your open draft is kept in this tab.");
   }
-  const data = await r.json();
+  const data = await r.json().catch(() => null);
   if (!live()) throw new DialogCanceled();
+  if (data === null) {
+    const e = Error(
+      "The server sent a reply this page could not read. Try again.",
+    );
+    e.status = r.status;
+    throw e;
+  }
   if (!r.ok) {
     if (r.status === 401 && state.actor && path !== "/reauth") {
       const username = state.actor.name;
@@ -296,6 +303,87 @@ function brand() {
   n.append(icon, el("span", "", "Field Notes"));
   return n;
 }
+const eyeIcon = {
+  show: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z",
+  hide: "M9.6 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.9 3.5M6.3 7.4A15.6 15.6 0 0 0 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 4.2-1M10 10.1a2.8 2.8 0 0 0 3.9 3.9M4 4l16 16",
+};
+function strokeIcon(path) {
+  const ns = "http://www.w3.org/2000/svg",
+    svg = document.createElementNS(ns, "svg"),
+    shape = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("stroke-icon");
+  shape.setAttribute("d", path);
+  svg.append(shape);
+  return svg;
+}
+/** Password with a reveal toggle and a Caps Lock hint. */
+function passwordField(form, label) {
+  const field = input(label, "", "password"),
+    row = el("div", "password-row"),
+    toggle = el("button", "password-toggle"),
+    caps = el("p", "field-hint", "Caps Lock is on.");
+  toggle.type = "button";
+  caps.hidden = true;
+  caps.setAttribute("role", "status");
+  const reveal = (shown) => {
+    field.node.type = shown ? "text" : "password";
+    toggle.title = shown ? "Hide password" : "Show password";
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.replaceChildren(strokeIcon(shown ? eyeIcon.hide : eyeIcon.show));
+  };
+  toggle.onclick = () => {
+    reveal(field.node.type === "password");
+    field.node.focus();
+  };
+  const readCaps = (e) => {
+    caps.hidden = !e.getModifierState?.("CapsLock");
+  };
+  field.node.addEventListener("keydown", readCaps);
+  field.node.addEventListener("keyup", readCaps);
+  field.node.addEventListener("blur", () => (caps.hidden = true));
+  field.node.autocapitalize = "none";
+  field.node.spellcheck = false;
+  reveal(false);
+  row.append(field.node, toggle);
+  form.append(field.label, row, caps);
+  return { node: field.node, conceal: () => reveal(false) };
+}
+/** Phones keep navigation folded behind one button so pages start at the top.
+ * Wider screens always show it and never see the button. */
+let menuOpen = false;
+function navigationHead(side) {
+  const head = el("div", "sidebar-head"),
+    toggle = button("", () => set(!menuOpen), "menu-toggle");
+  toggle.setAttribute("aria-controls", "sidebar-pages sidebar-account");
+  const set = (open) => {
+    menuOpen = open;
+    side.classList.toggle("menu-open", open);
+    toggle.title = open ? "Close menu" : "Open menu";
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.replaceChildren(
+      strokeIcon(open ? "M6 6l12 12M18 6L6 18" : "M4 7h16M4 12h16M4 17h16"),
+    );
+  };
+  side.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !menuOpen || !toggle.offsetParent) return;
+    set(false);
+    toggle.focus();
+  });
+  set(menuOpen);
+  head.append(toggle, brand());
+  return head;
+}
+function toggleTheme() {
+  const t =
+    document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  try {
+    localStorage.setItem("field-notes-theme", t);
+  } catch {}
+}
 function renderLogin({ username = "", message = "" } = {}) {
   FieldRecovery.changed();
   FieldHistory.leave();
@@ -303,30 +391,56 @@ function renderLogin({ username = "", message = "" } = {}) {
   state.elevatedUntil = 0;
   $("#app").replaceChildren();
   const wrap = el("div", "login"),
-    form = el("form", "login-card");
-  form.append(
-    brand(),
+    column = el("div", "login-column"),
+    form = el("form", "login-card"),
+    heading = el("header", "login-heading"),
+    mark = el("img", "login-mark"),
+    theme = button("Change theme", toggleTheme, "login-theme");
+  mark.src = "/field-notes-icon.svg";
+  mark.alt = "";
+  mark.width = mark.height = 56;
+  heading.append(
+    mark,
+    el("p", "login-product", "Field Notes"),
     el("h1", "", "Sign in"),
-    el("p", "muted", "Manage your private planner on the home LAN."),
+    el("p", "muted", "Your household planner, on your own server."),
   );
+  const error = el("p", "login-error", message);
+  error.id = "login-error";
+  error.setAttribute("role", "alert");
+  form.append(heading, error);
   const name = addField(form, input("User name", username)),
-    password = addField(form, input("Password", "", "password"));
+    { node: password, conceal } = passwordField(form, "Password");
   name.autocomplete = "username";
+  name.autocapitalize = "none";
+  name.spellcheck = false;
   password.autocomplete = "current-password";
   name.required = true;
   password.required = true;
-  const submit = el("button", "primary", "Sign in"),
-    error = el("p", "error", message);
-  error.setAttribute("role", "alert");
-  form.append(
-    submit,
-    error,
-    el("div", "login-foot", "Self-hosted. No analytics. No cloud account."),
-  );
+  const submit = el("button", "primary login-submit", "Sign in");
+  form.append(submit);
+  const fail = (text) => {
+    error.textContent = text;
+    for (const field of [name, password]) {
+      if (text) {
+        field.setAttribute("aria-invalid", "true");
+        field.setAttribute("aria-describedby", "login-error");
+      } else {
+        field.removeAttribute("aria-invalid");
+        field.removeAttribute("aria-describedby");
+      }
+    }
+  };
+  let working = false;
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (working) return;
+    working = true;
+    conceal();
     submit.disabled = true;
-    error.textContent = "";
+    submit.textContent = "Signing in…";
+    form.setAttribute("aria-busy", "true");
+    fail("");
     let passwordAccepted = false;
     try {
       const result = await api("/login", {
@@ -351,17 +465,39 @@ function renderLogin({ username = "", message = "" } = {}) {
       unlockBrowserDrafts();
     } catch (e) {
       state.csrf = "";
-      error.textContent =
-        passwordAccepted && e.status === 401
-          ? "Your password was accepted, but the browser session could not be confirmed. Allow cookies for this HTTPS address, then sign in again."
-          : e.message;
+      if (passwordAccepted && e.status === 401)
+        error.textContent =
+          "Your password was accepted, but the browser session could not be confirmed. Allow cookies for this HTTPS address, then sign in again.";
+      else if (!e.status && !state.online)
+        error.textContent =
+          "The server cannot be reached. Check that this device is on the home network, then try again.";
+      else if (e.status === 401) fail(e.message);
+      else error.textContent = e.message;
+      if (form.isConnected) {
+        password.focus();
+        password.select();
+      }
     } finally {
+      working = false;
       submit.disabled = false;
+      submit.textContent = "Sign in";
+      form.removeAttribute("aria-busy");
     }
   });
-  wrap.append(form);
-  appendAndroidDownload(form);
+  const app = el("section", "login-app");
+  app.setAttribute("aria-label", "Android app");
+  column.append(
+    form,
+    app,
+    el("p", "login-foot", "Self-hosted. No analytics. No cloud account."),
+  );
+  wrap.setAttribute("role", "main");
+  wrap.append(theme, column);
+  appendAndroidDownload(app);
   $("#app").append(wrap);
+  // A phone would answer focus by covering the page with its keyboard.
+  if (matchMedia("(pointer: fine)").matches)
+    (username ? password : name).focus();
 }
 async function appendAndroidDownload(parent, cls = "") {
   const section = el("section", cls),
@@ -407,25 +543,23 @@ async function appendAndroidDownload(parent, cls = "") {
       (result.matching_server_release === false
         ? " · Different server/client versions: core compatibility is negotiated. Install the matching client bundle for all new features."
         : "");
+    const details = el("details"),
+      summary = el("summary", "", "Verify your download"),
+      files = el("div", "download-files");
     for (const [label, file] of [
       ["SHA-256 checksum", "field-notes.apk.sha256"],
       ["Signing certificate", "field-notes.apk.signer.txt"],
     ]) {
-      const link = el(
-        "a",
-        "download-link" + (file === "field-notes.apk" ? " primary" : ""),
-        label,
-      );
+      const link = el("a", "download-link", label);
       link.href = "/downloads/" + file;
       link.download = file;
-      section.append(link);
+      files.append(link);
     }
-    const details = el("details"),
-      summary = el("summary", "", "Verify your download");
     details.append(
       summary,
       el("p", "item-sub", "APK SHA-256: " + data.sha256),
       el("p", "item-sub", "Signer SHA-256: " + data.signer_sha256),
+      files,
     );
     section.append(details);
   } catch {
@@ -498,6 +632,8 @@ function render() {
     state.view,
   ]);
   const sameView = $(".shell")?.dataset.viewKey === viewKey;
+  // Opening another page folds the phone menu; background refreshes keep it.
+  if (!sameView) menuOpen = false;
   if (sameView && state.page === "admin") {
     updateSync();
     void renderAdmin().catch((e) => notice(e.message));
@@ -534,14 +670,16 @@ function renderWorkspace(viewKey) {
     main = el("main");
   shell.dataset.viewKey = viewKey;
   side.dataset.scrollKey = "sidebar";
-  side.append(brand());
+  side.append(navigationHead(side));
   const workspaceNav = el("div", "sidebar-scroll");
+  workspaceNav.id = "sidebar-pages";
   side.append(workspaceNav);
   const selectedCollection = containers().find((c) => c.id === state.project);
   function destination(key, label) {
     return button(
       label,
       () => {
+        menuOpen = false;
         state.page = key;
         state.project = null;
         state.projectGroup = "";
@@ -616,6 +754,7 @@ function renderWorkspace(viewKey) {
     workspaceNav.append(group);
   }
   const bottom = el("div", "sidebar-bottom");
+  bottom.id = "sidebar-account";
   if (isAdmin())
     bottom.append(
       button(
@@ -633,18 +772,7 @@ function renderWorkspace(viewKey) {
   settingsNav.append(el("summary", "", "Preferences"));
   settingsNav.append(
     button("Change password", changeOwnPassword, "quiet"),
-    button(
-      "Change theme",
-      () => {
-        const t =
-          document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-        document.documentElement.dataset.theme = t;
-        try {
-          localStorage.setItem("field-notes-theme", t);
-        } catch {}
-      },
-      "quiet",
-    ),
+    button("Change theme", toggleTheme, "quiet"),
   );
   bottom.append(
     button(
@@ -827,10 +955,7 @@ function renderWorkspace(viewKey) {
     }),
   );
   main.append(top);
-  const clockNotice = el("p", "clock-warning", state.clockWarning || "");
-  clockNotice.id = "clock-warning";
-  clockNotice.hidden = !state.clockWarning;
-  main.append(clockNotice);
+  main.append(FieldClock.banner());
 
   shell.append(side, main);
   $("#app").replaceChildren(shell);

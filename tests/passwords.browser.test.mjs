@@ -231,6 +231,9 @@ test("browser creates users, changes own password and resets another account wit
       .waitFor();
     await login(viewer, "Taylor", "administrator-reset-test-password");
     await viewer.setViewportSize({ width: 390, height: 844 });
+    await viewer
+      .getByRole("button", { name: "Open menu", exact: true })
+      .click();
     if (
       !(await viewer
         .locator(".sidebar-bottom")

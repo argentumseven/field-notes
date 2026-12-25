@@ -242,6 +242,10 @@ test("narrow web navigation grows in normal page flow without overlapping sectio
     const { page } = s;
     for (const width of [390, 600]) {
       await page.setViewportSize({ width, height: 700 });
+      if (width === 390)
+        await page
+          .getByRole("button", { name: "Open menu", exact: true })
+          .click();
       await page.locator(".sidebar .nav-group").evaluateAll((nodes) => {
         for (const node of nodes) node.open = true;
       });
@@ -262,6 +266,57 @@ test("narrow web navigation grows in normal page flow without overlapping sectio
         "expanded navigation stays within the screen width",
       );
     }
+  } finally {
+    await s.close();
+  }
+});
+
+test("the phone menu stays folded until asked for and closes on navigation or Escape", async () => {
+  const s = await scene();
+  try {
+    const { page } = s;
+    const nav = page.locator(".sidebar"),
+      open = page.getByRole("button", { name: "Open menu", exact: true }),
+      close = page.getByRole("button", { name: "Close menu", exact: true }),
+      destination = (name) => nav.getByRole("button", { name, exact: true });
+    assert.equal(await open.isVisible(), false, "wide screens need no button");
+    assert.equal(await destination("Tasks").isVisible(), true);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await open.getAttribute("aria-expanded"), "false");
+    assert.equal(await destination("Tasks").isVisible(), false);
+    assert.equal(await destination("Sign out").isVisible(), false);
+    assert.ok(
+      (await page
+        .locator("main h1")
+        .evaluate((node) => node.getBoundingClientRect().bottom)) < 130,
+      "the page title sits at the top of the screen",
+    );
+
+    await open.click();
+    assert.equal(await close.getAttribute("aria-expanded"), "true");
+    await assertReachable(destination("Sign out"));
+    // A refresh redraws the page without folding the menu being used.
+    const previous = await nav.elementHandle();
+    await page.evaluate(() => render());
+    await page.waitForFunction((node) => !node.isConnected, previous);
+    assert.equal(await destination("Tasks").isVisible(), true);
+
+    await destination("Tasks").focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await destination("Tasks").isVisible(), false);
+    assert.equal(
+      await open.evaluate((node) => node === document.activeElement),
+      true,
+      "Escape returns focus to the menu button",
+    );
+
+    await page.keyboard.press("Enter");
+    await destination("Tasks").click();
+    await page.getByRole("heading", { name: "Tasks", exact: true }).waitFor();
+    assert.equal(await destination("Notes").isVisible(), false);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    assert.equal(await destination("Notes").isVisible(), true);
   } finally {
     await s.close();
   }

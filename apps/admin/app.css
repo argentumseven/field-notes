@@ -146,7 +146,7 @@ p {
   font-weight: 550;
 }
 .panel details .item-sub,
-.login-card details .item-sub {
+.login-app details .item-sub {
   overflow-wrap: anywhere;
 }
 .dialog-choice {
@@ -606,27 +606,6 @@ dialog.invitation-dialog {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.login {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-.login-card {
-  width: min(380px, 100%);
-}
-.login-card h1 {
-  margin: 42px 0 10px;
-}
-.login-card > button {
-  width: 100%;
-  margin-top: 24px;
-}
-.login-foot {
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 24px;
-}
 #notice {
   position: fixed;
   bottom: 24px;
@@ -677,29 +656,6 @@ dialog.invitation-dialog {
 @media (max-width: 600px) {
   .shell {
     display: block;
-  }
-  .sidebar {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    padding: 16px;
-    gap: 14px;
-  }
-  .sidebar-scroll > .nav {
-    flex-direction: row;
-  }
-  .sidebar-scroll > section {
-    display: none;
-  }
-  .sidebar-bottom {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .sidebar-bottom .person {
-    margin-left: auto;
-  }
-  .sidebar-bottom #logout {
-    display: none;
   }
   main {
     padding: 22px 16px;
@@ -798,15 +754,6 @@ dialog.invitation-dialog {
   border-top: 1px solid var(--border);
 }
 @media (max-width: 600px) {
-  .sidebar-scroll > .nav {
-    flex-wrap: wrap;
-  }
-  .sidebar-scroll > .smart-views {
-    display: none;
-  }
-  .sidebar-scroll > .create-menu {
-    margin: 0;
-  }
   .create-menu[open] {
     display: flex;
     flex-wrap: wrap;
@@ -889,13 +836,6 @@ dialog.invitation-dialog {
   }
   .sidebar-bottom {
     flex-shrink: 0;
-  }
-}
-@media (max-width: 600px) {
-  .sidebar-scroll {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
   }
 }
 
@@ -1438,7 +1378,7 @@ main {
 .segmented .selected {
   background: var(--accent-bg);
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: transparent;
 }
 .calendar-toolbar {
   display: flex;
@@ -1876,38 +1816,6 @@ dialog {
   .shell {
     display: block;
   }
-  .sidebar {
-    padding: 14px;
-    position: relative;
-    height: auto;
-  }
-  .sidebar-scroll {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .nav-group {
-    flex: 1;
-    min-width: 100px;
-    margin: 0;
-  }
-  .nav-group .nav button {
-    font-size: 12px;
-    min-height: 36px;
-    padding: 6px 9px;
-  }
-  .sidebar-bottom {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    padding-top: 8px;
-  }
-  .sidebar-bottom .preferences-nav {
-    width: auto;
-  }
-  .sidebar-bottom .person {
-    display: none;
-  }
   main {
     padding: 18px 12px;
   }
@@ -2277,7 +2185,11 @@ textarea,
   right: 20px;
   bottom: 20px;
   max-width: min(480px, calc(100vw - 40px));
-  padding: 12px 16px;
+  margin: 0;
+  padding: 6px 6px 6px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel);
@@ -2285,6 +2197,9 @@ textarea,
   box-shadow: 0 6px 24px #0003;
   z-index: 8;
   font-size: 13px;
+}
+.clock-warning[hidden] {
+  display: none;
 }
 
 /* Clone fields wrap with the dialog rather than overlaying its content. */
@@ -2996,65 +2911,7 @@ dialog {
     justify-content: flex-end;
   }
 }
-/* Phones: navigation becomes a compact horizontal strip so content starts
-   on the first screen instead of below every destination. */
 @media (max-width: 600px) {
-  .sidebar {
-    padding: 12px 12px 8px;
-    gap: 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .sidebar-scroll {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 10px;
-    overflow-x: auto;
-    margin: 0 -12px;
-    padding: 0 12px 4px;
-    scrollbar-width: none;
-  }
-  .sidebar-scroll::-webkit-scrollbar {
-    display: none;
-  }
-  .sidebar .nav-group {
-    flex: none;
-    min-width: 0;
-    margin: 0;
-  }
-  .sidebar .nav-group > summary {
-    padding: 2px 6px 4px;
-    font-size: 10px;
-  }
-  .sidebar .nav-group .nav,
-  .sidebar-scroll > .nav {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 4px;
-    margin: 0;
-  }
-  .sidebar .nav-group .nav button {
-    white-space: nowrap;
-    min-height: 36px;
-    padding: 6px 12px;
-    font-size: var(--text-s);
-    border-radius: var(--radius-pill);
-    background: var(--surface-2);
-  }
-  .sidebar .nav-group .nav button.active {
-    background: var(--accent-bg);
-  }
-  .sidebar-bottom {
-    flex-wrap: wrap;
-    gap: 4px;
-    padding-top: 6px;
-  }
-  .sidebar-bottom button {
-    min-height: 34px;
-    padding: 5px 10px;
-    font-size: var(--text-s);
-  }
   main {
     padding: 18px 16px 32px;
   }
@@ -3122,14 +2979,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
 }
 .meal-suggestion-actions button.quiet:hover:not(:disabled) {
   background: var(--surface-2);
-}
-@media (max-width: 700px) {
-  .sidebar .nav-group .nav button,
-  .sidebar-bottom button {
-    min-height: var(--control-height);
-    padding-top: 0;
-    padding-bottom: 0;
-  }
 }
 /* Dropdowns: the drawn chevron used on the phone instead of the browser's
    native arrow, so selects match buttons and menus. Inline SVG only. */
@@ -4362,20 +4211,6 @@ input[type="file"]::file-selector-button {
 #dialog-body > .field-options {
   margin-top: var(--space-4);
 }
-/* Phones: the bottom strip ends with Sign out; the name is in Management. */
-@media (max-width: 600px) {
-  .sidebar-bottom .person-row {
-    margin-left: auto;
-    padding: 0;
-  }
-  .sidebar-bottom .person-row .person {
-    display: none;
-  }
-  .sidebar-bottom .person-row #logout {
-    display: inline-flex;
-    align-items: center;
-  }
-}
 /* Narrow sidebars (tablets): Sign out moves under the name instead of
    squeezing it to a few letters. Toolbar buttons never break their label. */
 .person-row {
@@ -4388,4 +4223,312 @@ input[type="file"]::file-selector-button {
 .toolbar-actions > button {
   flex: none;
   white-space: nowrap;
+}
+
+/* -----------------------------------------------------------------
+   Sign-in: one card with one main action. The Android download is a
+   second, quieter card, so it never competes with signing in.
+   ----------------------------------------------------------------- */
+.login {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-8) var(--space-4);
+  background:
+    radial-gradient(
+      60rem 32rem at 50% -8rem,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+}
+.login-column {
+  width: min(400px, 100%);
+  display: grid;
+  gap: var(--space-4);
+}
+.login-theme {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.login-card,
+.login-app {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+.login-card {
+  padding: var(--space-8);
+  box-shadow: var(--shadow-2);
+}
+.login-heading {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  margin-bottom: var(--space-6);
+}
+.login-mark {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-1);
+}
+.login-heading p {
+  margin: 0;
+}
+.login-product {
+  padding-top: var(--space-3);
+  font-size: var(--text-s);
+  font-weight: 650;
+  color: var(--accent);
+}
+.login-heading h1 {
+  margin: var(--space-1) 0 6px;
+}
+.login-card label {
+  display: block;
+  margin: var(--space-4) 0 6px;
+}
+.login-card input:not([type="checkbox"]):not([type="radio"]) {
+  height: 44px;
+  background: var(--surface-2);
+}
+.login-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--control-radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--text-s);
+  font-weight: 560;
+}
+.login-error:empty {
+  display: none;
+}
+.password-row {
+  position: relative;
+}
+.login-card .password-row input {
+  padding-right: 48px;
+}
+.password-toggle,
+.password-toggle:hover:not(:disabled) {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 42px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+}
+.password-toggle:hover:not(:disabled) {
+  color: var(--text);
+}
+.password-toggle:not(:disabled):active {
+  transform: none;
+}
+.stroke-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--warning);
+  font-size: var(--text-xs);
+}
+.login-submit {
+  width: 100%;
+  min-height: 46px;
+  margin-top: var(--space-6);
+  font-size: 15px;
+}
+.login-submit:disabled {
+  opacity: 0.75;
+}
+.login-app {
+  padding: var(--space-4) var(--space-5);
+}
+.login-app section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-4);
+}
+.login-app h2 {
+  margin: 0;
+  font-size: var(--text-m);
+}
+.login-app section > p {
+  grid-row: 2;
+  margin: 0;
+  font-size: var(--text-xs);
+  text-wrap: balance;
+}
+.login-app section > .download-link {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  background: var(--accent-bg);
+  border-color: transparent;
+  color: var(--accent);
+}
+.login-app details {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-s);
+}
+.login-app summary {
+  margin: 0;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.login-app details .item-sub {
+  margin: var(--space-2) 0;
+  font-size: var(--text-xs);
+}
+.login-foot {
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.download-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.download-files .download-link {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .login {
+    place-items: start center;
+    padding: 64px var(--space-4) var(--space-6);
+  }
+  .login-card {
+    padding: var(--space-6) var(--space-5);
+  }
+}
+
+/* The pointer must not redraw the frame the selected pill no longer has. */
+.nav button:hover:not(:disabled),
+.sidebar-bottom button:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+/* A visible time warning floats, so the page keeps room to scroll clear. */
+main:has(> .clock-warning:not([hidden])) {
+  padding-bottom: 88px;
+}
+@media (max-width: 600px) {
+  .clock-warning {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+  }
+  .clock-warning > span {
+    flex: 1;
+  }
+  /* Search shares its row; the view choice and the create button share one. */
+  main > .toolbar > input[type="search"] {
+    flex: 999 1 180px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  main > .toolbar > .primary {
+    flex: 1 1 auto;
+    padding-inline: 14px;
+  }
+  main > .toolbar > .segmented {
+    flex: 1 1 auto;
+    margin-left: 0;
+  }
+  main > .toolbar > .segmented button {
+    flex: 1;
+  }
+}
+
+/* -----------------------------------------------------------------
+   Phone navigation: one slim bar. The menu button folds every
+   destination away, and opening it pushes the page down rather than
+   covering it. Wider screens keep the sidebar and hide the button.
+   ----------------------------------------------------------------- */
+.menu-toggle {
+  display: none;
+}
+@media (max-width: 600px) {
+  .sidebar {
+    position: static;
+    height: auto;
+    padding: 6px var(--space-3);
+    gap: var(--space-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .menu-toggle {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+  }
+  .sidebar .brand {
+    gap: var(--space-2);
+    font-size: 16px;
+  }
+  .sidebar .brand-mark {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+  .sidebar:not(.menu-open) > :is(.sidebar-scroll, .sidebar-bottom) {
+    display: none;
+  }
+  .sidebar-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .sidebar .nav-group {
+    margin: 0;
+  }
+  /* Two columns keep every destination within about one screen. */
+  .sidebar .nav-group .nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .sidebar-bottom {
+    margin: 0;
+    padding-bottom: var(--space-2);
+  }
+  .sidebar .nav-group .nav button,
+  .sidebar-bottom button {
+    min-height: 44px;
+  }
 }
