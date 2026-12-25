@@ -20,7 +20,7 @@ def public_signer_replacement(installed,release,requested):
  if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin) or pin==requested:raise ValueError('A distinct pinned public Android signing certificate is required')
  return dict(from_signer=requested,to_signer=pin,notice='Phones using the retired public APK need a fresh installation and enrollment after syncing pending edits; compatibility-signed phones retain their identities')
 
-INSTALLED_VERSIONS=('0.3.0','0.3.1','0.3.2','0.3.3','0.3.4','0.3.5','0.3.6','0.3.7','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.8.1','0.9.0','0.9.1','0.10.0','0.11.0','0.11.1','0.11.2','0.11.3','0.11.4','0.11.5','0.11.6','0.11.7','0.11.8','0.11.9','0.11.10','0.11.11','0.12.0','0.12.1')
+INSTALLED_VERSIONS=('0.3.0','0.3.1','0.3.2','0.3.3','0.3.4','0.3.5','0.3.6','0.3.7','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.8.1','0.9.0','0.9.1','0.10.0','0.11.0','0.11.1','0.11.2','0.11.3','0.11.4','0.11.5','0.11.6','0.11.7','0.11.8','0.11.9','0.11.10','0.11.11','0.12.0','0.12.1','0.13.0')
 
 def release_version(value):
  if not re.fullmatch(r'\d+\.\d+\.\d+',value):raise ValueError('Invalid release version')

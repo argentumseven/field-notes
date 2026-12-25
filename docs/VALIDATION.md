@@ -1,19 +1,133 @@
 # Implementation and validation record
 
-## 0.12.1 web workflow and layout pass, retired-signer message — prepared 2026-12-06, not released
+## 0.13.0 household stores, phone look, quiet background updates — prepared 2026-12-25
+
+Server, web and Android changes on top of the published 0.12.1. The source is
+0.13.0 / Android code 33. Upgrades from an installed 0.12.1 are allowed. Update the
+server after the matching APK is published, because the server build downloads it.
+Paired phones are then offered the update by their server.
+
+Release checks at 0.13.0 (automated, this container):
+- `check-versions.py` agrees. `npm test` 151 of 151, browser suite 55 of 55,
+  `cargo test` 31 of 31, Python 142 of 142 as an ordinary user, Kotlin host tests
+  223 of 223.
+- A database written by the 0.12.1 server was opened by the 0.13.0 server: the
+  sign-in, all records and their revisions were unchanged, store names were joined,
+  and an edit made against an old revision applied. A one-off script, not in the
+  suite. Installed Docker upgrades were not run here.
+- The release-type APK builds and passes lint and package checks. That test build
+  used a throwaway key and was deleted.
+
+### First pass: phone look, sign-in page, quiet background updates — 2026-12-25
+
+Reported from use: white borders around phone buttons, a tall bar at the top, a
+notification that kept reporting a briefly unreachable tunnel, and widgets that
+stayed out of date.
+
+What changed:
+- **Phone look.** Buttons, menus and cards use tones instead of outlines. One slim
+  bar with the page name and sync state slides away while reading down. The
+  slide-out menu stays. System bars follow the app's theme.
+- **Phone workflow.** Task and note editors show an "unsaved" bar with Save.
+  Removing a comment or image, discarding a draft and signing out ask first.
+  Retained changes are described in words instead of raw data. Back returns to the
+  Calendar before leaving the app. Overdue dates are marked. Times on Meals and the
+  day view follow the phone's 12- or 24-hour setting.
+- **Web sign-in** is rebuilt: clear errors for a wrong password, an unreachable
+  server and rate limiting, a show-password button, and a busy state. At phone
+  width the navigation folds behind a menu button. The time warning can be
+  dismissed until it changes.
+- **Quiet background updates, watchdog and battery schedule.** See
+  [LIVE-UPDATES.md](LIVE-UPDATES.md#background-updates-and-widgets).
+
+Causes found in the background code:
+- The tunnel's session clock (Go's monotonic clock) stops while a phone sleeps.
+  After waking, the app used a session the server had already dropped, so the first
+  check timed out. That is read from the WireGuard and Go sources, not measured on
+  a phone.
+- Every failed check was saved and shown as "Needs attention".
+- The service waited with an ordinary timer, which also stops during sleep, so a
+  five-minute wait could last hours.
+- Nothing brought back a stopped service except a restart or opening the app.
+- The widget showed the age of the last change, drawn once, not the time of the
+  last check.
+
+Verification (automated, this container):
+- Kotlin host tests: 214 passed, 0 failed. New `BackgroundUpdateTest` covers a brief
+  outage, a long outage, a failed server identity, complaints saved by older
+  versions, reopening a session after sleep, network changes, pausing during a
+  check, and simulated nights: 16 to 19 checks in eight hours asleep, at most 8 with
+  Battery Saver. New `AppShellTest` drives the whole phone app on synthetic data,
+  including that no control draws a border.
+- `scripts/test-native-client.mjs`: the real JNI adapter, WireGuard, TLS and Rust
+  server. It now also reopens an idle session without a failed check and reports an
+  untrusted certificate as a fault. Sleep is simulated by moving the app's clock.
+- Debug APK built; Android lint, 16 KiB alignment, manifest and native library
+  checks passed. Lint reported nothing in the new background code.
+- Browser suite (headless Chromium): 50 of 50. New `login.browser.test.mjs`; the
+  sidebar tests cover the folded phone menu.
+- `npm test`: 145 of 145. `cargo test`: 30 of 30. Go transport tests passed.
+- Python: 142 of 142 as an ordinary user with umask 077; 12 of them refuse to run
+  as root.
+- Web pages at 1440 and 390 px and the phone screens were reviewed from captures in
+  light and dark. This is a visual check, not an assertion.
+
+Not done:
+- No emulator (no `/dev/kvm` here) and **no physical phone or GrapheneOS check**.
+  Alarm timing in Doze, restarting the service from the background, widget redraws
+  in a real launcher and battery use are therefore not verified. The device tests
+  compile but were not run.
+- No signed release APK.
+- To check on a phone: leave it asleep for two hours, turn the screen on and watch
+  the widget's "Checked" time move to now within a few seconds; switch Wi-Fi off
+  and on and confirm the notification text does not change; compare battery use
+  over a day.
+
+### Second pass: household stores and one type scale — 2026-12-25
+
+What changed:
+- **Stores.** One household list that items pick from, a one-tap filter per
+  store, and **Edit stores** with Rename and Delete on every store, on the web and
+  the phone. Deleting keeps the items. See [LISTS.md](LISTS.md#stores).
+- **Type sizes.** The web page rendered twelve sizes from 9 to 28px beside its own
+  scale; it now renders seven, none below 11px. The phone used an 11sp bold,
+  wide-spaced label style for whole sentences in 25 places, a 20sp title set by
+  hand and Material's 16sp for text without a style. Both follow the table in
+  [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#type-sizes). Widget text is at least 11sp.
+
+Verification (automated, this container):
+- `npm test`: 151 of 151. New `stores.test.mjs` covers spelling variants, renaming,
+  combining and deleting without touching item revisions, a check-off queued
+  before a deletion, first start from existing items, viewers, stale workspaces,
+  retries, restarts, restore, backup and workspace reset.
+- Browser suite (headless Chromium): 55 of 55. New `stores.browser.test.mjs` runs the
+  editor at 1440 and 390px. Rendered sizes were measured on every page at both widths.
+- Kotlin host tests: 223 of 223. New `StoresTest` covers offline edits replayed in
+  order, a store someone else added first and an older server; `AppShellTest`
+  drives filter, picker, rename, combine and delete.
+- `cargo test`: 31 of 31, Clippy without warnings. Python: 142 of 142 as an ordinary
+  user. The real JNI, WireGuard, TLS and Rust server test passed.
+- Debug APK built; its lint and package checks passed. Device tests compile.
+- Phone and web screens were reviewed from captures. This is a visual check.
+
+Not done:
+- No emulator, physical phone or GrapheneOS check. The device test that filters by
+  store was changed and compiled, not run. Widget sizes were not seen in a launcher.
+- No signed release APK. The store list needs the updated server; the phone screens
+  need the new app.
+
+## 0.12.1 web workflow and layout pass, retired-signer message — released 2026-12-06
 
 Web, server and documentation changes on top of 0.12.0. The source is bumped to
 0.12.1 / Android code 32, because the upgrader refuses same-version
 replacements and every server bundle must carry the APK of exactly its version.
-The first pass (2026-12-06) changed only the version in the Android source; the
-second pass below (2026-12-25) changes the app itself. Upgrades from an installed
-0.12.1 are allowed.
+The Android source changed only its version. Upgrades from an installed 0.12.1 are
+allowed.
 
-Not released:
-- No signed 0.12.1 APK, GitHub release or Linux bundle exists yet.
-- The release key stays on the operator's machine, and the APK must be signed
-  with the pinned certificate `7ec150…7c29`.
-- This container has no Docker daemon to build the offline images.
+The signed APK was built from `e4bbd55` on the operator's machine with the pinned
+certificate `7ec150…7c29` and published as
+[v0.12.1](https://github.com/argentumseven/field-notes/releases/tag/v0.12.1).
+
 - After the bump, `check-versions.py` passed, `cargo test` passed 30 of 30 and
   the Node download/API tests passed 18 of 18.
 - Python passed 129 of 141. The other 12 refuse to run as root here and fail
@@ -36,7 +150,7 @@ and pairing were not changed.
   stubbed Docker CLI: refused for an in-use app or gateway tag, allowed for an
   unused tag, a missing tag and no containers. Not yet run against real Docker.
 - Repair on that server is the recovery upgrade to 0.12.1 described in
-  [RUNTIME-RECOVERY.md](RUNTIME-RECOVERY.md), once the 0.12.1 APK is published.
+  [RUNTIME-RECOVERY.md](RUNTIME-RECOVERY.md).
 
 What changed:
 - **Meals add to a chosen Groceries-type list.**
@@ -114,104 +228,6 @@ Not done:
 - No physical phone or GrapheneOS check.
 - Android meal screens still add to the first Groceries-type list in
   alphabetical order and do not offer a list choice.
-
-### Second pass: phone look, sign-in page, quiet background updates — 2026-12-25
-
-Reported from use: white borders around phone buttons, a tall bar at the top, a
-notification that kept reporting a briefly unreachable tunnel, and widgets that
-stayed out of date.
-
-What changed:
-- **Phone look.** Buttons, menus and cards use tones instead of outlines. One slim
-  bar with the page name and sync state slides away while reading down. The
-  slide-out menu stays. System bars follow the app's theme.
-- **Phone workflow.** Task and note editors show an "unsaved" bar with Save.
-  Removing a comment or image, discarding a draft and signing out ask first.
-  Retained changes are described in words instead of raw data. Back returns to the
-  Calendar before leaving the app. Overdue dates are marked. Times on Meals and the
-  day view follow the phone's 12- or 24-hour setting.
-- **Web sign-in** is rebuilt: clear errors for a wrong password, an unreachable
-  server and rate limiting, a show-password button, and a busy state. At phone
-  width the navigation folds behind a menu button. The time warning can be
-  dismissed until it changes.
-- **Quiet background updates, watchdog and battery schedule.** See
-  [LIVE-UPDATES.md](LIVE-UPDATES.md#background-updates-and-widgets).
-
-Causes found in the background code:
-- The tunnel's session clock (Go's monotonic clock) stops while a phone sleeps.
-  After waking, the app used a session the server had already dropped, so the first
-  check timed out. That is read from the WireGuard and Go sources, not measured on
-  a phone.
-- Every failed check was saved and shown as "Needs attention".
-- The service waited with an ordinary timer, which also stops during sleep, so a
-  five-minute wait could last hours.
-- Nothing brought back a stopped service except a restart or opening the app.
-- The widget showed the age of the last change, drawn once, not the time of the
-  last check.
-
-Verification (automated, this container):
-- Kotlin host tests: 214 passed, 0 failed. New `BackgroundUpdateTest` covers a brief
-  outage, a long outage, a failed server identity, complaints saved by older
-  versions, reopening a session after sleep, network changes, pausing during a
-  check, and simulated nights: 16 to 19 checks in eight hours asleep, at most 8 with
-  Battery Saver. New `AppShellTest` drives the whole phone app on synthetic data,
-  including that no control draws a border.
-- `scripts/test-native-client.mjs`: the real JNI adapter, WireGuard, TLS and Rust
-  server. It now also reopens an idle session without a failed check and reports an
-  untrusted certificate as a fault. Sleep is simulated by moving the app's clock.
-- Debug APK built; Android lint, 16 KiB alignment, manifest and native library
-  checks passed. Lint reported nothing in the new background code.
-- Browser suite (headless Chromium): 50 of 50. New `login.browser.test.mjs`; the
-  sidebar tests cover the folded phone menu.
-- `npm test`: 145 of 145. `cargo test`: 30 of 30. Go transport tests passed.
-- Python: 142 of 142 as an ordinary user with umask 077; 12 of them refuse to run
-  as root.
-- Web pages at 1440 and 390 px and the phone screens were reviewed from captures in
-  light and dark. This is a visual check, not an assertion.
-
-Not done:
-- No emulator (no `/dev/kvm` here) and **no physical phone or GrapheneOS check**.
-  Alarm timing in Doze, restarting the service from the background, widget redraws
-  in a real launcher and battery use are therefore not verified. The device tests
-  compile but were not run.
-- No signed release APK.
-- To check on a phone: leave it asleep for two hours, turn the screen on and watch
-  the widget's "Checked" time move to now within a few seconds; switch Wi-Fi off
-  and on and confirm the notification text does not change; compare battery use
-  over a day.
-
-### Third pass: household stores and one type scale — 2026-12-25
-
-What changed:
-- **Stores.** One household list that items pick from, a one-tap filter per
-  store, and **Edit stores** with Rename and Delete on every store, on the web and
-  the phone. Deleting keeps the items. See [LISTS.md](LISTS.md#stores).
-- **Type sizes.** The web page rendered twelve sizes from 9 to 28px beside its own
-  scale; it now renders seven, none below 11px. The phone used an 11sp bold,
-  wide-spaced label style for whole sentences in 25 places, a 20sp title set by
-  hand and Material's 16sp for text without a style. Both follow the table in
-  [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#type-sizes). Widget text is at least 11sp.
-
-Verification (automated, this container):
-- `npm test`: 151 of 151. New `stores.test.mjs` covers spelling variants, renaming,
-  combining and deleting without touching item revisions, a check-off queued
-  before a deletion, first start from existing items, viewers, stale workspaces,
-  retries, restarts, restore, backup and workspace reset.
-- Browser suite (headless Chromium): 55 of 55. New `stores.browser.test.mjs` runs the
-  editor at 1440 and 390px. Rendered sizes were measured on every page at both widths.
-- Kotlin host tests: 223 of 223. New `StoresTest` covers offline edits replayed in
-  order, a store someone else added first and an older server; `AppShellTest`
-  drives filter, picker, rename, combine and delete.
-- `cargo test`: 31 of 31, Clippy without warnings. Python: 142 of 142 as an ordinary
-  user. The real JNI, WireGuard, TLS and Rust server test passed.
-- Debug APK built; its lint and package checks passed. Device tests compile.
-- Phone and web screens were reviewed from captures. This is a visual check.
-
-Not done:
-- No emulator, physical phone or GrapheneOS check. The device test that filters by
-  store was changed and compiled, not run. Widget sizes were not seen in a launcher.
-- No signed release APK. The store list needs the updated server; the phone screens
-  need the new app.
 
 ## 0.12.0 widget sync, meals and groceries, design system v3 and Android profiles — released 2026-12-05
 
