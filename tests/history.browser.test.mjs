@@ -60,6 +60,7 @@ async function shot(page, name) {
   await page.screenshot({
     path: "docs/screenshots/web/" + name + ".png",
     fullPage: true,
+    animations: "disabled",
   });
 }
 test("web history shows people, added/removed items, real field differences and useful filters", async () => {
