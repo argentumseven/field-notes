@@ -60,7 +60,8 @@ class NativePlannerPolishDeviceTest {
                 compose.onNodeWithText("Save time").performClick()
                 compose.onNodeWithText("Sound",useUnmergedTree=true).performScrollTo().performClick()
                 compose.onNodeWithText("Alarm",useUnmergedTree=true).performScrollTo().performClick()
-                compose.onNode(hasText("5 s") and isSelectable()).assertIsSelected()
+                // New alarms ring until dismissed; choose the short sound explicitly.
+                compose.onNode(hasText("5 s") and isSelectable()).performScrollTo().performClick().assertIsSelected()
                 shot("112-native-five-second-alarm")
                 compose.onNodeWithText("Done",useUnmergedTree=true).performClick()
                 compose.onNodeWithText("Save event").performClick()

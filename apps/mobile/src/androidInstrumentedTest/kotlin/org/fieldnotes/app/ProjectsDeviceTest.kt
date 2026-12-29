@@ -66,7 +66,6 @@ class ProjectsDeviceTest {
                 compose.onNodeWithTag("project-workspace").performScrollToNode(hasText("Choose replacement fittings"))
                 compose.onNodeWithText("Choose replacement fittings").performClick();waitText("Task details")
                 compose.onNodeWithText("Reminders & sound").performScrollTo().performClick()
-                compose.onNode(hasText("Reminders ·",substring=true) and hasClickAction()).performClick()
                 compose.onNodeWithText("Sophia",substring=false).performScrollTo().performClick()
                 compose.onNodeWithText("Alex",substring=false).performClick()
                 compose.onNodeWithText("Sophia",substring=false).performClick()

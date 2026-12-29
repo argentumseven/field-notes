@@ -161,11 +161,13 @@ class GalleryDeviceTest {
                 val config = WireJson.parseToJsonElement(Base64.decode(checkNotNull(args.getString("fieldNotesConfig")), Base64.NO_WRAP).decodeToString()).jsonObject
                 fun widgetSettings() {
                     compose.onNodeWithContentDescription("Workspace menu").performClick(); text("Settings & widgets").performClick(); awaitText("Settings")
-                    text("Alerts and home screen").performScrollTo(); shot("24-background-settings")
-                    text("Detailed reminder notifications").performScrollTo(); shot("45-independent-visibility")
-                    text("Alerts in other GrapheneOS profiles").performScrollTo().performClick(); shot("25-profile-help"); compose.onNode(hasText("Close") and hasAnyAncestor(hasAnyDescendant(hasText("GrapheneOS profile alerts"))),useUnmergedTree=true).performClick()
-                    text("Add a Field Notes widget from your launcher's picker. It refreshes from the encrypted local cache; an optional app lock does not hide its schedule.").performScrollTo()
-                    shot("09-settings-widgets"); text("Close").assertIsDisplayed().performClick(); compose.waitUntil(30_000){compose.onAllNodesWithText("Settings",useUnmergedTree=true).fetchSemanticsNodes().isEmpty()}
+                    fun section(name:String){compose.onNodeWithTag("settings-categories").performScrollToNode(hasTestTag("settings-$name"));compose.onNodeWithTag("settings-$name").performClick();compose.onNodeWithTag("settings-section").assertIsDisplayed()}
+                    fun categories(){text("‹ Settings").performClick();compose.onNodeWithTag("settings-categories").assertIsDisplayed()}
+                    section("connection"); text("Background battery settings").performScrollTo(); shot("24-background-settings"); categories()
+                    section("notifications"); text("Detailed reminder notifications").performScrollTo(); shot("45-independent-visibility"); categories()
+                    section("reminders"); text("Alerts in other GrapheneOS profiles").performScrollTo().performClick(); shot("25-profile-help"); compose.onNode(hasText("Close") and hasAnyAncestor(hasAnyDescendant(hasText("GrapheneOS profile alerts"))),useUnmergedTree=true).performClick(); categories()
+                    section("widgets"); text("Show schedules in home-screen widgets").performScrollTo()
+                    shot("09-settings-widgets"); text("Close").assertIsDisplayed().performClick(); compose.waitUntil(30_000){compose.onAllNodesWithTag("settings-section").fetchSemanticsNodes().isEmpty()}
                 }
                 fun updatePreview(){
                     for(ready in listOf(false,true)){
@@ -229,7 +231,7 @@ class GalleryDeviceTest {
                 focus(); shot("03-focus")
                 compose.onNodeWithTag("nav-tasks").performClick(); shot("04-tasks")
                 compose.onNodeWithTag("nav-calendar").performClick(); shot("05-calendar")
-                compose.onNodeWithContentDescription("Add").performClick(); awaitText("New calendar event"); shot("06-new-event"); text("Close").performClick()
+                compose.onNodeWithTag("calendar-new-event").performClick(); awaitText("New calendar event"); shot("06-new-event"); text("Close").performClick()
                 compose.onNodeWithTag("nav-tasks").performClick(); search().performTextInput("shelves"); search().performImeAction()
                 scrollTo("Plan the kitchen shelves")
                 compose.onNode(hasClickAction() and hasText("Plan the kitchen shelves")).performClick(); awaitText("Task details"); shot("07-task-planning")

@@ -1,5 +1,24 @@
 # Implementation and validation record
 
+## Screenshot refresh for 0.13.0 — 2026-12-29
+
+The web and Android pictures in `docs/screenshots` were retaken from the 0.13.0
+source with synthetic data. No app or server code changed.
+
+- **Web:** automated, Chromium against the real Rust server.
+- **Android:** automated, the disposable `field-notes-test` AVD in software
+  emulation (Android 15, x86_64). `121-cooking-plan.png` comes from a host test.
+  Nothing here was checked on a physical phone or on GrapheneOS.
+- Capture scripts and device tests that no longer matched the current screens
+  were updated: settings categories, restore confirmation, delivery mode before
+  alarm tones, reminders on dated tasks, and the day view opened by a widget.
+- Espresso's idle timeouts were raised to five minutes by a local, uncommitted
+  listener because the emulator had no hardware acceleration.
+- Only the tests that make pictures were run. The full npm, Rust, Python, Kotlin
+  host and emulator suites were not repeated.
+- Some pictures show a clock warning, because the capture machine had no verified
+  time source. The update-preview pictures use the fixture versions 0.5.0 and 0.6.0.
+
 ## 0.13.0 household stores, phone look, quiet background updates — released 2026-12-25
 
 **Published:** [v0.13.0](https://github.com/argentumseven/field-notes/releases/tag/v0.13.0),

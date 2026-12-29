@@ -53,7 +53,7 @@ class ListViewportDeviceTest {
                 compose.waitUntil(180_000){compose.onAllNodesWithTag("checklist-items").fetchSemanticsNodes().isNotEmpty()}
                 compose.onNodeWithTag("nav-lists").assertIsSelected()
                 val before=compose.onNodeWithTag("workspace-heading").fetchSemanticsNode().boundsInRoot.top
-                compose.onNodeWithTag("workspace-heading").performTouchInput{swipeUp()}
+                compose.onNodeWithTag("checklist-items").performTouchInput{swipeUp()}
                 compose.waitUntil(30_000){compose.onAllNodesWithTag("workspace-heading").fetchSemanticsNodes().let{it.isEmpty()||it.first().boundsInRoot.top<before-8}}
                 compose.onNodeWithTag("checklist-items").performScrollToIndex(3)
                 compose.waitUntil(30_000){compose.onAllNodes(itemRows).fetchSemanticsNodes().count{it.boundsInRoot.height>0}>=3}

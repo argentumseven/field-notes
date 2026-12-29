@@ -90,8 +90,13 @@ class HistoryDeviceTest {
             compose.onAllNodesWithText("Item versions").onFirst().performScrollTo().performClick()
             waitText("#1");shot("75-native-item-versions")
             compose.onAllNodesWithText("Preview restore").onLast().performScrollTo().performClick()
-            waitText("Restore preview");compose.onNode(hasText("Two for breakfast") and !hasTestTag("history-search")).performScrollTo().assertIsDisplayed();shot("76-native-restore-preview");compose.onNodeWithTag("recovery-content").performScrollToNode(hasText("Restore item version"));compose.onNodeWithText("Restore item version").assertIsDisplayed()
-            compose.onNodeWithText("Restore item version").performClick()
+            waitText("Restore preview");compose.onNode(hasText("Two for breakfast") and !hasTestTag("history-search")).performScrollTo().assertIsDisplayed();shot("76-native-restore-preview");compose.onNodeWithTag("recovery-content").performScrollToNode(hasText("Continue to restore confirmation"));compose.onNodeWithText("Continue to restore confirmation").assertIsDisplayed()
+            compose.onNodeWithText("Continue to restore confirmation").performClick()
+            val phrase=fixture.getValue("recovery_preview").jsonObject.text("confirmation_phrase")
+            compose.onNode(hasSetTextAction() and hasText("Type $phrase to confirm")).performTextReplacement(phrase)
+            compose.onNode(isToggleable() and hasText("I reviewed the selected state",substring=true)).performClick()
+            compose.onNode(hasSetTextAction() and hasText("Your account password")).performTextReplacement("household-test-password-only")
+            compose.onNode(hasClickAction() and hasText("Restore item version")).performClick()
             waitText("Recovery completed.")
             val restored=WireJson.decodeFromJsonElement<Snapshot>(fixture.getValue("recovery_after"))
             compose.waitUntil(60_000){model.state.value.cache.snapshot?.records==restored.records}
@@ -118,6 +123,7 @@ private class HistoryFixtureTransport(private val fixture:JsonObject,private var
                 "apply"->{snapshot=WireJson.decodeFromJsonElement(fixture.getValue("recovery_after"));fixture.getValue("recovery_result")}
                 else->error("Unexpected synthetic recovery action")
             }
+            "/api/reauth"->obj()
             "/api/history"->{
                 val request=checkNotNull(body);val anchor=request.number("anchor",history.anchor);val before=request.number("before",anchor+1)
                 val filter=HistoryFilter(query=request.text("query"),actor=request.text("actor"),kind=request.text("kind"),action=request.text("action"))

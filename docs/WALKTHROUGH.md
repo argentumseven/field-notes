@@ -277,11 +277,11 @@ while scrolling. Sunday is the first day in the week and month.
 ![Alternating-week schedule editor](screenshots/web/55-repeat-schedule.png)
 
 These current Android captures include the actual software keyboard and its
-uncovered save action. The header uses the APK's calendar icon.
+uncovered save action.
 
 | Sunday-first week | Continuous month | Keyboard-safe list editor |
 | --- | --- | --- |
-| <img src="screenshots/android/50-sunday-week.png" width="250" alt="Android week beginning on Sunday, with the APK icon in the header"> | <img src="screenshots/android/51-sunday-month.png" width="250" alt="Continuous Android month grid starting on Sunday"> | <img src="screenshots/android/53-keyboard-grocery.png" width="250" alt="Actual Android keyboard below the visible Save item action"> |
+| <img src="screenshots/android/50-sunday-week.png" width="250" alt="Android week beginning on Sunday"> | <img src="screenshots/android/51-sunday-month.png" width="250" alt="Continuous Android month grid starting on Sunday"> | <img src="screenshots/android/53-keyboard-grocery.png" width="250" alt="Actual Android keyboard below the visible Add item action"> |
 
 ![Native repeating-event controls](screenshots/android/52-repeat-event.png)
 

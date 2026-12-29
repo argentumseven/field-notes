@@ -39,6 +39,8 @@ try {
   const homeItem = await s.create("task", {
     title: "Repair the chair",
     project_id: home.id,
+    // Reminders before a date are offered only on dated items.
+    due: new Date(Date.now() + 500 * 864e5).toISOString().slice(0, 10),
   });
   const custom = await s.create("list", {
     title: "Anything list",

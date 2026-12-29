@@ -142,14 +142,22 @@ class CalendarWidgetHostDeviceTest {
             waitFor("reveal after unlock without a new sync"){described(friendlyDate(tomorrow)).any{it.contentDescription?.contains("1 scheduled")==true}}
             assertEquals(beforeSequence,app.model.state.value.cache.snapshot!!.sequence)
             picture(if(weekly)"42-home-week" else "32-home-calendar")
+            waitFor("clickable day after unlock") { described(friendlyDate(tomorrow)).any { it.isClickable } }
             assertTrue(described(friendlyDate(tomorrow)).first { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitFor("calendar date link") { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()=="org.fieldnotes.app"&&nodes("Tomorrow’s reminder").any { it.packageName?.toString()=="org.fieldnotes.app" } }
+            waitFor("calendar date link") { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()=="org.fieldnotes.app"&&search("Next day",true).isNotEmpty() }
             instrumentation.runOnMainSync {
                 ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().forEach {it.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)}
             }
-            // The timeline hint can be outside a short viewport; the navigation
-            // controls identify Day rather than the previous Month view.
-            waitFor("day view after widget link") {search("Next day",true).isNotEmpty()}
+            // Another day opens at midnight; use the visible jump to reach the item.
+            waitFor("morning jump") { nodes("Jump to morning").isNotEmpty() }
+            val jump=nodes("Jump to morning").first()
+            assertTrue((if(jump.isClickable)jump else jump.parent).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitFor("linked day's reminder") {
+                // The jump scrolls without always invalidating cached node visibility.
+                if(android.os.Build.VERSION.SDK_INT>=34)instrumentation.uiAutomation.clearCache()
+                nodes("Tomorrow’s reminder").isNotEmpty()
+            }
+            Thread.sleep(1500)
             picture(if(weekly)"74-week-widget-day-link" else "73-calendar-widget-day-link")
             instrumentation.runOnMainSync {
                 val current=ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().single()

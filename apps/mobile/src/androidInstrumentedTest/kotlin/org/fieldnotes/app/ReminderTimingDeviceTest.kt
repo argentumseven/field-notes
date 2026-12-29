@@ -44,7 +44,6 @@ class ReminderTimingDeviceTest {
                 waitText("Task details")
                 compose.onNodeWithTag("task-details-content").performScrollToNode(hasText("Reminders & sound"))
                 compose.onNodeWithText("Reminders & sound").performClick()
-                compose.onNode(hasText("Reminders ·",substring=true) and hasClickAction()).performClick()
                 for((index,unit)in listOf("Months","Years").withIndex()){
                     compose.onNodeWithText("Add reminder").performScrollTo().performClick()
                     compose.onNodeWithText("Custom time…").performClick();waitText("Amount before")
@@ -52,16 +51,15 @@ class ReminderTimingDeviceTest {
                     compose.onNodeWithText(unit,substring=false).performClick()
                     compose.onNodeWithText("Amount before").performTextClearance()
                     compose.onNodeWithText("Amount before").performTextInput("1")
-                    compose.onNodeWithText("Amount before").performImeAction()
                     if(index==1)shot("103-native-reminder-time-units")
                     compose.onNodeWithText("Save time").performClick()
                 }
                 waitText("1 month before");waitText("1 year before");shot("104-native-month-year-reminders")
                 compose.onNodeWithText("Save reminders").performClick()
-                compose.waitUntil(90_000){model.state.value.cache.outbox.isEmpty()&&reminderSet(model.state.value.cache.snapshot!!.records.first{it.id==seed.text("home_item")})?.alerts?.size==2}
+                compose.waitUntil(90_000){model.state.value.cache.outbox.isEmpty()&&reminderSet(model.state.value.cache.snapshot!!.records.first{it.id==seed.text("home_item")})?.alerts?.count{it.lead_time!=null}==2}
                 val saved=runBlocking{app.vault.load()};val rules=reminderSet(saved.snapshot!!.records.first{it.id==seed.text("home_item")})!!
-                assertEquals(listOf("months","years"),rules.alerts.map{it.lead_time!!.unit})
-                assertEquals(2,rules.alerts.map{it.id}.distinct().size);assertEquals(2,rules.timing_version)
+                assertEquals(listOf("months","years"),rules.alerts.mapNotNull{it.lead_time?.unit})
+                assertEquals(3,rules.alerts.map{it.id}.distinct().size);assertEquals(4,rules.timing_version)
                 assertEquals(cache.keys,saved.keys);assertEquals(cache.config,saved.config)
             }catch(failure:Throwable){runCatching{shot("failure")};throw failure}
         }}finally{app.model=original;scope.cancel()}

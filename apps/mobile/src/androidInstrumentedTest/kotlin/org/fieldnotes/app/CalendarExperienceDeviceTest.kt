@@ -75,12 +75,12 @@ class CalendarExperienceDeviceTest {
             }
             compose.waitUntil(90_000) { compose.onAllNodesWithText("Household check-in").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("nav-calendar").assertIsSelected()
-            compose.onNodeWithText("10:00 AM – 11:00 AM").assertIsDisplayed()
+            compose.onNodeWithText("10:00 AM – 11:00 AM").performScrollTo().assertIsDisplayed()
             shot("30-calendar-home")
-            compose.onNodeWithText("Week",useUnmergedTree=true).performClick();shot("50-sunday-week")
-            compose.onNodeWithText("Month",useUnmergedTree=true).performClick();shot("51-sunday-month")
-            compose.onNodeWithText("Day",useUnmergedTree=true).performClick()
-            compose.onNodeWithText("Household check-in").performClick()
+            compose.onNodeWithTag("calendar-content").performScrollToIndex(0);compose.onNodeWithText("Week",useUnmergedTree=true).performClick();shot("50-sunday-week")
+            compose.onNodeWithTag("calendar-content").performScrollToIndex(0);compose.onNodeWithText("Month",useUnmergedTree=true).performClick();shot("51-sunday-month")
+            compose.onNodeWithTag("calendar-content").performScrollToIndex(0);compose.onNodeWithText("Day",useUnmergedTree=true).performClick()
+            compose.onNodeWithText("Household check-in").performScrollTo().performClick()
             compose.onNodeWithText("10:00 AM").assertIsDisplayed()
             shot("31-local-event")
             compose.onNode(hasText("Repeat: Does not repeat",substring=true)).performScrollTo().performClick()
@@ -97,8 +97,8 @@ class CalendarExperienceDeviceTest {
             compose.onNodeWithText("Sound",useUnmergedTree=true).performScrollTo().performClick()
             compose.onNodeWithText("Urgent").performClick();compose.onNodeWithText("Bell",useUnmergedTree=true).performClick();compose.onNodeWithText("100%").performClick()
             shot("41-reminder-sound")
-            compose.onNodeWithText("Sunrise",useUnmergedTree=true).performScrollTo().performClick()
             compose.onNodeWithText("Alarm",useUnmergedTree=true).performScrollTo().performClick()
+            compose.onNodeWithText("Sunrise",useUnmergedTree=true).performScrollTo().performClick()
             compose.onNodeWithContentDescription("Temporarily raise alarm volume").performScrollTo().performClick()
             compose.onNodeWithText("30 s").performScrollTo().performClick()
             compose.onNodeWithText("Temporarily raise alarm volume").performScrollTo()
@@ -128,8 +128,11 @@ class CalendarExperienceDeviceTest {
             assertEquals(0,markerCount)
             compose.onNodeWithContentDescription("Workspace menu").performClick()
             compose.onNodeWithText("Settings & widgets").performClick()
+            fun section(name:String){compose.onNodeWithTag("settings-categories").performScrollToNode(hasTestTag("settings-$name"));compose.onNodeWithTag("settings-$name").performClick()}
+            section("notifications")
             compose.onNodeWithText("Detailed reminder notifications").performScrollTo()
             shot("45-independent-visibility")
+            compose.onNodeWithText("‹ Settings").performClick();section("privacy")
             compose.onNodeWithText("Require a credential to open the app").assertExists()
             scenario.onActivity { it.intent=originalIntent } // Preserve ActivityScenario lifecycle ownership.
         }

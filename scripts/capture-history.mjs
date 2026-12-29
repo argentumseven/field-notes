@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { historyFixture } from "../tests/history-fixture.mjs";
+import { password } from "../tests/support.mjs";
 const run = promisify(execFile),
   root = process.env.FIELD_NOTES_TOOLS || "/workspace/.cache/field-notes";
 const adb = join(root, "android-sdk/platform-tools/adb"),
@@ -41,7 +42,8 @@ try {
   const saved=versions.entries.at(-1);
   const plan=(await recovery('preview',{source:saved.id})).data;
   const before=await get('/api/snapshot');
-  const result=await recovery('apply',{preview_id:plan.preview_id,operation_id:crypto.randomUUID(),confirmation:'RESTORE ITEM'});
+  assert.equal((await f.f.request('/api/reauth',{token:f.alex,body:{password}})).status,200);
+  const result=await recovery('apply',{preview_id:plan.preview_id,operation_id:crypto.randomUUID(),confirmation:plan.confirmation_phrase,reviewed:true});
   assert.equal(result.status,200);
   const after=await get('/api/snapshot');
   const seed = {
