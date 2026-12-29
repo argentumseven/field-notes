@@ -345,7 +345,8 @@ main {
 }
 .board {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
   gap: 18px;
 }
 .column {
@@ -643,7 +644,7 @@ dialog.invitation-dialog {
     grid-template-columns: 1fr;
   }
   .board {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .calendar-day,
   .calendar-blank {

@@ -202,6 +202,27 @@ test("web workflow: sign in, project, task details, comment, board, admin and mo
     await page
       .getByRole("heading", { name: "In progress", exact: true })
       .waitFor();
+    // The status columns sit side by side below the filters and task count.
+    const board = await page.locator("#task-view").evaluate((view) => {
+      const grid = view.querySelector(".board");
+      const boxes = [...grid.children].map((c) => c.getBoundingClientRect());
+      return {
+        titles: [...grid.children].map(
+          (c) => c.querySelector("h2")?.textContent,
+        ),
+        tops: new Set(boxes.map((b) => Math.round(b.top))).size,
+        ordered: boxes.every((b, i) => !i || b.left >= boxes[i - 1].right),
+        above: [...view.children]
+          .filter((c) => c !== grid)
+          .every((c) => c.getBoundingClientRect().bottom <= boxes[0].top),
+        others: view.children.length - 1,
+      };
+    });
+    assert.deepEqual(board.titles, ["To do", "In progress", "Done"]);
+    assert.equal(board.tops, 1);
+    assert.equal(board.ordered, true);
+    assert.equal(board.above, true);
+    assert.ok(board.others >= 2);
     await page.getByRole("button", { name: "Lists", exact: true }).click();
     await page
       .locator("main")

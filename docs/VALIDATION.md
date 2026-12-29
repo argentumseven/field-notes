@@ -3,12 +3,15 @@
 ## Screenshot refresh for 0.13.0 — 2026-12-29
 
 The web and Android pictures in `docs/screenshots` were retaken from the 0.13.0
-source with synthetic data. No app or server code changed.
+source with synthetic data.
 
 - **Web:** automated, Chromium against the real Rust server.
 - **Android:** automated, the disposable `field-notes-test` AVD in software
   emulation (Android 15, x86_64). `121-cooking-plan.png` comes from a host test.
   Nothing here was checked on a physical phone or on GrapheneOS.
+- **Web Board fix:** the filters and task count no longer take up board columns;
+  To do, In progress and Done sit side by side below them. The browser test checks
+  the layout. This is the only app change, and it is not in the published 0.13.0.
 - Capture scripts and device tests that no longer matched the current screens
   were updated: settings categories, restore confirmation, delivery mode before
   alarm tones, reminders on dated tasks, and the day view opened by a widget.

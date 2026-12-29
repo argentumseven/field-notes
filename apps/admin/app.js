@@ -1284,7 +1284,8 @@ function drawTasks() {
     return;
   }
   if (state.view === "board" && state.page === "tasks") {
-    root.className = "board";
+    // Only the columns share the grid; filters and the count stay above it.
+    const board = el("div", "board");
     for (const [key, label] of [
       ["todo", "To do"],
       ["in_progress", "In progress"],
@@ -1294,8 +1295,9 @@ function drawTasks() {
       col.append(el("h2", "", label));
       for (const t of tasks.filter((t) => t.data.status === key))
         col.append(taskCard(t));
-      root.append(col);
+      board.append(col);
     }
+    root.append(board);
   } else {
     root.className = "list";
     for (const t of tasks) root.append(taskCard(t));
