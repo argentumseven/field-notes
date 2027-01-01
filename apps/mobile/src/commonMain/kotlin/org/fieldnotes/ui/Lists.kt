@@ -164,7 +164,7 @@ import org.fieldnotes.domain.*
     val fields=listFields(list);val writable=state.cache.snapshot!!.actor.role!="viewer"
     val finished=list.flag("items_are_tasks")&&state.cache.projectGraph().project(list)?.data?.text("status")=="archived"
     var query by rememberSaveable(list.id){mutableStateOf("")};var storeChoice by rememberSaveable(list.id){mutableStateOf("*")};var itemCategoryFilter by rememberSaveable(list.id){mutableStateOf("all")};var sort by rememberSaveable(list.id){mutableStateOf("title")};var status by rememberSaveable(list.id){mutableStateOf("open")}
-    val stores=householdStores(state.cache,rows);val storeNames=remember(stores){StoreNames(stores)};fun storeName(record:Record)=storeNames.of(record)
+    val stores=householdStores(state.cache,rows);val storeNames=remember(stores){StoreNames(stores)};fun storesOf(record:Record)=storeNames.of(record)
     // Someone may rename or merge the store this list is filtered by.
     val store=if("store" !in fields)"*" else if(storeChoice=="*")storeChoice else storeNames.shown(storeChoice)
     var managingStores by rememberSaveable(list.id){mutableStateOf(false)}
@@ -178,7 +178,7 @@ import org.fieldnotes.domain.*
     var unbundleRevision by remember(list.id){mutableStateOf(0L)}
     val canUnbundle=state.cache.compatibility?.features?.contains("list-unbundle-v1")==true
     LaunchedEffect(fields,store){storeChanged(if("store" in fields&&store!="*")store else "");if("store" !in fields){storeChoice="*"};if(sort !in setOf("title","added","updated","item_category")+fields.filter{it !in setOf("notes","images","store","link_url")})sort="title"}
-    val matching=all.filter { row->val d=row.record.data;itemCategoryMatches(d.text("item_category"),itemCategoryFilter)&&("store" !in fields||store=="*"||storeName(row.record)==store)&&(listOf(d.text("title"),d.text("notes"),d.text("store"),d.text("quantity"),d.text("link_url"),d.text("price"),d.text("item_category")).joinToString(" ").contains(query,true)) }
+    val matching=all.filter { row->val d=row.record.data;itemCategoryMatches(d.text("item_category"),itemCategoryFilter)&&("store" !in fields||store=="*"||(if(store.isEmpty())storesOf(row.record).isEmpty() else store in storesOf(row.record)))&&(listOf(d.text("title"),d.text("notes"),storesOf(row.record).joinToString(" "),d.text("quantity"),d.text("link_url"),d.text("price"),d.text("item_category")).joinToString(" ").contains(query,true)) }
     val filtered=matching.filter { status=="all"||((it.record.data.text("status")=="done")==(status=="done")) }
     val comparator=Comparator<VisibleRecord> { a,b->
         val x=a.record.data;val y=b.record.data
@@ -186,7 +186,8 @@ import org.fieldnotes.domain.*
         order.takeIf { it!=0 } ?: x.text("title").compareTo(y.text("title"),true).takeIf { it!=0 } ?: a.record.id.compareTo(b.record.id)
     }
     val sorted=filtered.sortedWith(comparator);val checked=matching.filter { it.record.data.text("status")=="done" }
-    val groups=if("store" in fields&&store=="*")sorted.groupBy { storeName(it.record) }.toList().sortedBy { it.first.lowercase() }.toMap() else mapOf("" to sorted)
+    // An item sold at several stores is listed under each; items without one come last.
+    val groups=if("store" in fields&&store=="*")sorted.flatMap { row->storesOf(row.record).ifEmpty{listOf("")}.map{it to row} }.groupBy({it.first},{it.second}).toList().sortedWith(compareBy({it.first.isEmpty()},{it.first.lowercase()})).toMap() else mapOf("" to sorted)
     VisibleLazyColumn(Modifier.weight(1f).testTag("checklist-items"),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=100.dp),hideKeyboardOnDrag=true) {
         // The way back and the list type share one row.
         item("workspace-header"){Column {header();Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){back?.invoke();RecordBadges(list,cache=state.cache)}}}
@@ -197,7 +198,7 @@ import org.fieldnotes.domain.*
                 if(list.data.text("notes").length>80||list.data.text("notes").contains('\n'))ExpandButton(if(descriptionOpen)"Less description" else "Full description",descriptionOpen,{descriptionOpen=!descriptionOpen})
             }
             InputField(query,{query=it},label={Text("Search titles and item content")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focus.clearFocus();keyboard?.hide()}),modifier=Modifier.fillMaxWidth())
-            if("store" in fields)StoreFilter(all.map{storeName(it.record) to (it.record.data.text("status")=="done")},store){storeChoice=it;storeChanged(if(it=="*")"" else it)}
+            if("store" in fields)StoreFilter(all.map{storesOf(it.record) to (it.record.data.text("status")=="done")},store){storeChoice=it;storeChanged(if(it=="*")"" else it)}
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 ExpandButton("List options",filtersOpen,{filtersOpen=!filtersOpen})
                 if("store" in fields&&writable)SecondaryButton(onClick={managingStores=true}){Text("Edit stores")}
@@ -234,14 +235,22 @@ import org.fieldnotes.domain.*
         if(sorted.isEmpty())item { EmptyState(FieldIcons.Lists,when{all.isEmpty()->"Your list is ready. Add an item to get started.";matching.isEmpty()->"No items match these search, store or item category filters. Use Clear filters to return to the list.";status=="open"->"Everything in this view is checked. Show checked items or use Delete checked to clean up.";else->"No checked items in this view. Choose Unchecked to continue."}) }
         for((name,items) in groups){
             if("store" in fields&&store=="*")item("store:$name"){Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=2.dp)){Text(name.ifBlank { "No store" },Modifier.weight(1f),style=MaterialTheme.typography.titleSmall);Text(items.size.toString(),style=MaterialTheme.typography.labelMedium)}}
-            items(items,key={it.record.id}){row->
+            items(items,key={name+"\n"+it.record.id}){row->
                 val d=row.record.data;val done=d.text("status")=="done"
                 Panel(onClick={focus.clearFocus();open(row.record.id)},modifier=Modifier.fillMaxWidth().testTag("checklist-row-"+row.record.id)) { Row(Modifier.padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Checkbox(done,{model.enqueueAsync(if(done)"task.reopen" else "task.complete",row.record.id,obj(),row.record.revision)},enabled=writable&&!finished&&(d.text("claimant").isBlank()||d.text("claimant")==state.cache.snapshot.actor.user_id))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text(d.text("title"),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis,color=if(done)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                        val details=buildList { itemCategory(row.record).takeIf{it.isNotBlank()}?.let{add(it)};if("quantity" in fields&&d.text("quantity").isNotBlank())add(d.text("quantity"));if("store" in fields&&storeName(row.record).isNotBlank())add(storeName(row.record));if("price" in fields&&priceLabel(d).isNotBlank())add(priceLabel(d));if("link_url" in fields&&d.text("link_url").isNotBlank())add(d.text("link_url").substringAfter("://").substringBefore('/'));if(row.pending)add("Queued") }
-                        if(details.isNotEmpty())Text(details.joinToString(" · "),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.primary)
+                        // Under a store's own heading or filter, name only the other ones.
+                        val shops=storesOf(row.record);val others=shops-(if(store=="*")name else store)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            if("quantity" in fields&&d.text("quantity").isNotBlank())RowFact("Qty",listOf(d.text("quantity")),chips=true)
+                            itemCategory(row.record).takeIf{it.isNotBlank()}?.let{RowFact("Category",listOf(it))}
+                            if("store" in fields&&others.isNotEmpty())RowFact(if(others.size<shops.size)"Also at" else if(others.size>1)"Stores" else "Store",others,chips=true)
+                            if("price" in fields&&priceLabel(d).isNotBlank())RowFact("Price",listOf(priceLabel(d)))
+                            if("link_url" in fields&&d.text("link_url").isNotBlank())RowFact("Website",listOf(d.text("link_url").substringAfter("://").substringBefore('/').removePrefix("www.")))
+                            if(row.pending)RowFact("Waiting to sync",emptyList())
+                        }
                         if("notes" in fields&&d.text("notes").isNotBlank())Text(d.text("notes"),style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(recordHistory(state.cache,row.record,TimeZone.currentSystemDefault(),compact=true,use24Hour=device.use24Hour),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -272,7 +281,7 @@ import org.fieldnotes.domain.*
     if(managingStores)StoresDialog(model,state){managingStores=false}
 }
 
-private val itemKeys=setOf("project_id","title","notes","quantity","store","category","item_category","link_url","price","currency","due","planned_for","priority","estimate_minutes","assignee","reminders","reminder_options")
+private val itemKeys=setOf("project_id","title","notes","quantity","store","stores","category","item_category","link_url","price","currency","due","planned_for","priority","estimate_minutes","assignee","reminders","reminder_options")
 private fun itemEditingData(data:JsonObject):JsonObject {
     val fields=data.filterKeys { it in itemKeys }.toMutableMap();data["reminder_audio_options"]?.let{fields["reminder_options"]=it}
     val canonical=data["reminder_after_rules"] ?: data["reminder_interval_rules"] ?: data["reminder_schedule_rules"] ?: data["reminder_timing_rules"] ?: data["reminder_rules"]
@@ -288,6 +297,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
     var removing by remember {mutableStateOf<Pair<Basis,Record>?>(null)}
     val data=WireJson.parseToJsonElement(dataJson).jsonObject;val fields=listFields(list);val scope=rememberCoroutineScope();val writable=state.cache.snapshot!!.actor.role!="viewer"&&basis==state.cache.snapshot.basis
     fun set(field:String,value:JsonElement) { val next=JsonObject(WireJson.parseToJsonElement(dataJson).jsonObject+(field to value));dataJson=next.toString();dirty=true;if(record!=null)model.launch { model.saveDraft(id,revision,next,basis) } }
+    fun setStores(names:List<String>) {val several=state.cache.supportsItemStores();val next=withItemStores(JsonObject(WireJson.parseToJsonElement(dataJson).jsonObject-"stores"),names,several);set("store",next.getValue("store"));if(several)set("stores",next.getValue("stores"))}
     LaunchedEffect(draft?.revision){if(dirty&&draft!=null&&draft.dependsOn==null)revision=draft.revision}
     LaunchedEffect(record?.revision,visible?.pending){if(record!=null&&!dirty){dataJson=itemEditingData(record.data).toString();revision=record.revision}}
     EditorDialog(onDismissRequest=close,title={Text(if(record==null)"New item" else "List item")},text={ScrollableColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -300,7 +310,7 @@ private fun itemReminderRules(data:JsonObject,id:String)=data["reminders"]?.let 
         if(state.cache.supportsItemContexts()||data.containsKey("item_category"))ItemCategoryPicker(context,data.text("item_category"),writable&&state.cache.supportsItemContexts()){set("item_category",it.j())}
         else Text("Update the server to add item categories. Existing labels and content are kept.",style=MaterialTheme.typography.bodySmall)
         for((field,label) in listOf("quantity" to "Quantity","store" to "Store","link_url" to "Web link","price" to "Price"))if(field in fields) {
-            if(field=="store"){StoreField(householdStores(state.cache),data.text("store"),writable){set("store",it.j())};continue}
+            if(field=="store"){StoreField(householdStores(state.cache),itemStores(data),writable,state.cache.supportsItemStores()){setStores(it)};continue}
             InputField(data.text(field),{set(field,it.take(if(field=="link_url")2048 else 80).j())},label={Text(label)},enabled=writable,singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=if(field=="price")KeyboardType.Decimal else if(field=="link_url")KeyboardType.Uri else KeyboardType.Text))
             if(field=="price")InputField(data.text("currency","USD"),{set("currency",it.uppercase().take(3).j())},label={Text("Currency")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=writable)
             if(field=="link_url"&&data.text(field).startsWith("http"))SecondaryButton(onClick={device.openLink(data.text(field))}){Text("Open link in browser")}

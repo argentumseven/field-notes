@@ -28,7 +28,9 @@ import org.fieldnotes.domain.*
 
 /** One tap per store, on one line that scrolls sideways. Counts are what is
  * still unchecked there. "*" is every store and "" is items without one. */
-@Composable internal fun StoreFilter(shops:List<Pair<String,Boolean>>,selected:String,choose:(String)->Unit) {
+@Composable internal fun StoreFilter(items:List<Pair<List<String>,Boolean>>,selected:String,choose:(String)->Unit) {
+    // An item sold at several stores counts at each, and once in the total.
+    val shops=items.flatMap{(names,done)->names.ifEmpty{listOf("")}.map{it to done}}
     val open=shops.filterNot{it.second}.groupingBy{it.first}.eachCount()
     val names=(shops.map{it.first}+listOfNotNull(selected.takeUnless{it=="*"})).filter{it.isNotEmpty()}.distinct().sortedBy{it.lowercase()}
     if(names.isEmpty())return
@@ -39,28 +41,43 @@ import org.fieldnotes.domain.*
                 if(count>0)Text(count.toString(),Modifier.semantics{contentDescription="$count unchecked"},style=MaterialTheme.typography.labelMedium,color=if(selected==value)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },Modifier.testTag("store-filter-"+value))
-        chip("*","All stores",open.values.sum())
+        chip("*","All stores",items.count{!it.second})
         for(name in names)chip(name,name,open[name] ?: 0)
         if(shops.any{it.first.isEmpty()}||selected.isEmpty())chip("","No store",open[""] ?: 0)
     }
 }
 
-/** An item's store is picked from the household list. Typing is only for a shop
- * nobody has added yet. */
-@Composable internal fun StoreField(stores:List<HouseholdStore>,value:String,enabled:Boolean,changed:(String)->Unit) {
-    var expanded by remember{mutableStateOf(false)};var adding by rememberSaveable{mutableStateOf(false)}
-    val scroll=rememberScrollState();val shown=StoreNames(stores).shown(value)
-    val names=(stores.map{it.name}+shown).filter{it.isNotEmpty()}.distinct().sortedBy{it.lowercase()}
-    Box {
-        PickerButton("Store",shown.ifEmpty{"No store"},expanded,{expanded=true},enabled=enabled)
-        FieldMenu(expanded,{expanded=false},scrollState=scroll,modifier=Modifier.visibleScrollbar(scroll)) {
-            FieldMenuItem("Add a store…",{expanded=false;adding=true},FieldIcons.Plus)
-            FieldMenuDivider()
-            FieldMenuItem("No store",{expanded=false;changed("")},selected=shown.isEmpty())
-            for(name in names)FieldMenuItem(name,{expanded=false;changed(name)},selected=name==shown)
+/** Tap every store that sells the item. Typing is only for a shop nobody has
+ * added yet. A server without the feature keeps one store per item. */
+@Composable internal fun StoreField(stores:List<HouseholdStore>,values:List<String>,enabled:Boolean,several:Boolean,changed:(List<String>)->Unit) {
+    var adding by rememberSaveable{mutableStateOf(false)}
+    val known=StoreNames(stores);val chosen=values.map(known::shown).filter{it.isNotEmpty()}.distinct()
+    val names=(stores.map{it.name}+chosen).distinct().sortedBy{it.lowercase()}
+    fun add(name:String)=changed(if(several)(chosen+name).distinct().take(MAX_ITEM_STORES) else listOf(name))
+    Column(Modifier.fillMaxWidth().testTag("item-stores"),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(if(several)"Stores" else "Store",style=MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            for(name in names) {
+                val on=name in chosen
+                ChoiceChip(on,{if(on)changed(chosen-name) else add(name)},{Text(if(on)"✓ $name" else name,maxLines=1,overflow=TextOverflow.Ellipsis)},Modifier.testTag("item-store-$name"),enabled=enabled)
+            }
+            if(enabled)QuietButton(onClick={adding=true}){Text("Add a store…")}
+        }
+        Text(if(several)"Choose every store that sells it, or none." else "Update the server to choose more than one store.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if(adding)StoreNameDialog("Add a store","Add store",stores,"",{"Use ${it.name}"},{adding=false},{add(it.name);adding=false},{add(it);adding=false})
+}
+
+/** One labelled detail on a list row, so nothing relies on order or color.
+ * Several values, or [chips], are shown separately instead of run together. */
+@Composable internal fun RowFact(label:String,values:List<String>,chips:Boolean=false) {
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(3.dp),itemVerticalAlignment=Alignment.CenterVertically) {
+        Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        for(value in values) {
+            if(chips)Surface(color=controlTone(),shape=MaterialTheme.shapes.extraSmall){Text(value,Modifier.padding(horizontal=7.dp,vertical=2.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)}
+            else Text(value,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurface,maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
-    if(adding)StoreNameDialog("Add a store","Add store",stores,"",{"Use ${it.name}"},{adding=false},{changed(it.name);adding=false},{changed(it);adding=false})
 }
 
 /** Names a store. A name that already exists is reused and a likely misspelling
@@ -84,7 +101,7 @@ import org.fieldnotes.domain.*
 /** The household list: add, rename and delete. Edits queue offline. */
 @Composable internal fun StoresDialog(model:Workspace,state:WorkspaceState,close:()->Unit) {
     val stores=householdStores(state.cache);val names=StoreNames(stores)
-    val used=projectRecords(state.cache).filter{it.record.kind=="task"}.map{names.of(it.record)}.groupingBy{it}.eachCount()
+    val used=projectRecords(state.cache).filter{it.record.kind=="task"}.flatMap{names.of(it.record)}.groupingBy{it}.eachCount()
     val supported=state.cache.supportsStores();val writable=supported&&state.cache.snapshot!!.actor.role!="viewer"
     val scope=rememberCoroutineScope();var error by remember{mutableStateOf<String?>(null)}
     var adding by rememberSaveable{mutableStateOf(false)};var renaming by rememberSaveable{mutableStateOf("")};var deleting by rememberSaveable{mutableStateOf("")}
@@ -117,7 +134,7 @@ import org.fieldnotes.domain.*
     }
     stores.firstOrNull{it.id==deleting&&it.id.isNotEmpty()}?.let{store->
         val count=used[store.name] ?: 0
-        EditorDialog(onDismissRequest={deleting=""},title={Text("Delete ${store.name}?")},text={Text((if(count==1)"1 item stays" else "$count items stay")+" on your lists without a store.")},
+        EditorDialog(onDismissRequest={deleting=""},title={Text("Delete ${store.name}?")},text={Text((if(count==1)"1 item stays" else "$count items stay")+" on your lists without this store.")},
             confirmButton={PrimaryButton(colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),onClick={deleting="";send("delete",store)}){Text("Delete store")}},dismissButton={SecondaryButton(onClick={deleting=""}){Text("Keep it")}})
     }
 }

@@ -33,7 +33,7 @@ fun sharedAdditionNotices(cache:Cache,afterSequence:Long,throughSequence:Long=ca
     if(additions.isEmpty())return emptyList()
     fun details(a:Addition)=buildString {
         append(a.text)
-        a.record.data.text("store").takeIf { it.isNotBlank() }?.let {append("\nStore: $it")}
+        itemStores(a.record.data).takeIf { it.isNotEmpty() }?.let {append("\n${if(it.size==1)"Store" else "Stores"}: ${it.joinToString(", ")}")}
         a.record.data.text("quantity").takeIf { it.isNotBlank() }?.let {append("\nQuantity: $it")}
         a.record.data.text("notes").ifBlank {a.record.data.text("body")}.trim().takeIf { it.isNotBlank() }?.let {append("\n\n");append(it.take(1400))}
     }

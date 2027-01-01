@@ -233,6 +233,110 @@ test("Deleting a store keeps its items, and only people who may edit can do it",
   }
 });
 
+test("An item can have several stores, and older apps never lose the others", async () => {
+  const s = await scene();
+  try {
+    const head = (await s.f.request("/api/head", { token: s.token })).data;
+    assert(head.compatibility.features.includes("item-stores-v1"));
+    const made = (
+      await s.ok("task.create", randomUUID(), {
+        title: "Milk",
+        project_id: s.list,
+        store: "Costco",
+        stores: ["Costco", "aldi", " COSTCO ", "H Mart", " "],
+      })
+    ).record;
+    assert.deepEqual(made.data.stores, ["Costco", "aldi", "H Mart"]);
+    assert.equal(made.data.store, "Costco");
+    assert.deepEqual(await s.names(), ["Costco", "H Mart", "aldi"]);
+    let revision = made.revision;
+    const edit = async (data) => {
+      const r = (await s.ok("task.update", made.id, data, revision)).record;
+      revision = r.revision;
+      return [r.data.store, r.data.stores];
+    };
+    // An app from before this change sends back the one store it knows.
+    assert.deepEqual(await edit({ title: "Oat milk", store: "Costco" }), [
+      "Costco",
+      ["Costco", "aldi", "H Mart"],
+    ]);
+    assert.deepEqual(await edit({ store: "Lidl" }), [
+      "Lidl",
+      ["Lidl", "aldi", "H Mart"],
+    ]);
+    assert.deepEqual(await edit({ store: "H Mart" }), [
+      "H Mart",
+      ["H Mart", "aldi"],
+    ]);
+    assert.deepEqual(await edit({ title: "Milk" }), [
+      "H Mart",
+      ["H Mart", "aldi"],
+    ]);
+    // Renaming, combining and deleting apply to every store of an item.
+    const store = async (name) =>
+      (await s.snapshot()).stores.find((v) => v.name === name);
+    let aldi = await store("aldi");
+    await s.ok("store.rename", aldi.id, { name: "Aldi" }, aldi.revision);
+    assert.deepEqual((await s.shown(made.id)).data.stores, ["H Mart", "Aldi"]);
+    assert.deepEqual(await edit({ stores: ["H Mart", "Aldi", "Lidl"] }), [
+      "H Mart",
+      ["H Mart", "Aldi", "Lidl"],
+    ]);
+    const mart = await store("H Mart"),
+      lidl = await store("Lidl");
+    await s.ok("store.delete", mart.id, {}, mart.revision);
+    assert.deepEqual((await s.shown(made.id)).data.stores, ["Aldi", "Lidl"]);
+    assert.equal((await s.shown(made.id)).data.store, "Aldi");
+    aldi = await store("Aldi");
+    await s.ok("store.merge", lidl.id, { into: aldi.id }, lidl.revision);
+    assert.equal((await s.shown(made.id)).data.stores, undefined);
+    assert.equal((await s.shown(made.id)).data.store, "Aldi");
+    // History names the whole set once.
+    await edit({ stores: ["Aldi", "Costco"] });
+    const history = (
+      await s.f.request("/api/history", {
+        token: s.token,
+        body: {
+          epoch: (await s.snapshot()).epoch,
+          generation: (await s.snapshot()).generation,
+          limit: 20,
+          target: made.id,
+        },
+      })
+    ).data;
+    const change = history.entries?.[0]?.changes?.filter((c) =>
+      c.field.startsWith("store"),
+    );
+    assert.deepEqual(change, [
+      {
+        field: "store",
+        label: "Store",
+        // As it was saved, before the two stores were combined.
+        before: ["Aldi", "Lidl"],
+        after: ["Aldi", "Costco"],
+        before_truncated: false,
+        after_truncated: false,
+      },
+    ]);
+    await s.f.stop();
+    await s.f.start();
+    assert.deepEqual((await s.shown(made.id)).data.stores, ["Aldi", "Costco"]);
+    assert.deepEqual(await edit({ store: "" }), ["", undefined]);
+    assert.deepEqual(await edit({ stores: ["Aldi", "Costco"] }), [
+      "Aldi",
+      ["Aldi", "Costco"],
+    ]);
+    assert.deepEqual(await edit({ stores: [] }), ["", undefined]);
+    for (const stores of ["Aldi", [1], ["x".repeat(121)], Array(21).fill("A")])
+      assert.equal(
+        (await s.send("task.update", made.id, { stores }, revision)).status,
+        400,
+      );
+  } finally {
+    await s.f.close();
+  }
+});
+
 test("Names already typed on items become the list on the first start", async () => {
   const s = await scene();
   try {

@@ -895,6 +895,13 @@ function mealGroceryPanel(root, list) {
   }
   root.append(panel);
 }
+// One labelled detail on a list row, for example "Store" with its chips.
+function listFact(label, value, kind = "") {
+  const fact = el("span", ("list-fact-item " + kind).trim());
+  fact.append(el("span", "fact-label", label));
+  for (const text of [value].flat()) fact.append(el("span", "fact-value", text));
+  return fact;
+}
 function renderChecklist(root, list) {
   state.listViews ||= {};
   const view = (state.listViews[list.id] ||= {
@@ -934,7 +941,7 @@ function renderChecklist(root, list) {
       (
         groups.find(([key]) =>
           key === "store"
-            ? all.some((t) => t.data.store)
+            ? all.some((t) => FieldStores.of(t.data).length)
             : key === "item_category"
               ? type === "groceries" && all.some((t) => t.data.item_category)
               : true,
@@ -1112,12 +1119,14 @@ function renderChecklist(root, list) {
     return (
       itemCategoryMatches(d.item_category, view.itemCategory) &&
       (!view.store ||
-        (d.store || "") === (view.store === "__none" ? "" : view.store)) &&
+        (view.store === "__none"
+          ? !FieldStores.of(d).length
+          : FieldStores.of(d).includes(view.store))) &&
       (!view.query ||
         [
           d.title,
           d.notes,
-          d.store,
+          ...FieldStores.of(d),
           d.quantity,
           d.link_url,
           d.price,
@@ -1166,10 +1175,14 @@ function renderChecklist(root, list) {
       view.itemCategory === "all";
     results.replaceChildren();
     matched = all.filter(matching);
+    // An item sold at several stores is listed under each of them.
+    const groupsOf = (item) =>
+      view.group === "store" && !view.store && FieldStores.of(item.data).length
+        ? FieldStores.of(item.data)
+        : [groupOf(item)];
     const groupOf = (item) => {
       const d = item.data;
-      if (view.group === "store")
-        return view.store ? "" : d.store || "No store";
+      if (view.group === "store") return view.store ? "" : "No store";
       if (view.group === "item_category")
         return d.item_category || "Uncategorized";
       if (view.group === "assignee")
@@ -1198,10 +1211,7 @@ function renderChecklist(root, list) {
           view.status === "all" ||
           (item.data.status === "done") === (view.status === "done"),
       )
-      .sort(
-        (a, b) =>
-          groupOrder(groupOf(a), groupOf(b)) || compare(a, b),
-      );
+      .sort(compare);
     const checked = matched.filter((t) => t.data.status === "done");
     clear.textContent = `Delete checked (${checked.length})`;
     clear.disabled = !checked.length;
@@ -1223,11 +1233,18 @@ function renderChecklist(root, list) {
         section.append(el("summary", "", rows.length + " " + info.done.toLowerCase()));
         section.open = view.status === "done";
       }
+      const placed = done
+        ? rows.map((item) => ({ item, group: "" }))
+        : rows
+            .flatMap((item) => groupsOf(item).map((group) => ({ item, group })))
+            .sort(
+              (a, b) =>
+                groupOrder(a.group, b.group) || compare(a.item, b.item),
+            );
       let lastGroup = null;
-      for (const item of rows) {
+      for (const { item, group } of placed) {
         const d = item.data,
-          store = d.store || "",
-          group = done ? "" : groupOf(item);
+          shops = FieldStores.of(d);
         if (group && lastGroup !== group) {
           const heading = el("div", "store-heading");
           heading.append(
@@ -1235,7 +1252,7 @@ function renderChecklist(root, list) {
             el(
               "span",
               "count",
-              String(rows.filter((r) => groupOf(r) === group).length),
+              String(placed.filter((r) => r.group === group).length),
             ),
           );
           section.append(heading);
@@ -1266,40 +1283,66 @@ function renderChecklist(root, list) {
           "checklist-open",
         );
         detail.setAttribute("aria-label", "Open item: " + d.title);
-        detail.append(typeBadges(item), el("strong", "", d.title));
-        const attrs = [],
-          shown = done ? "" : view.group;
-        if (fields.includes("quantity") && d.quantity) attrs.push(d.quantity);
-        if (fields.includes("store") && store && shown !== "store")
-          attrs.push(store);
+        const name = el("span", "checklist-name");
+        name.append(el("strong", "", d.title));
+        if (fields.includes("quantity") && d.quantity)
+          name.append(listFact("Qty", d.quantity, "quantity"));
+        detail.append(typeBadges(item, { itemCategory: false }), name);
+        // Every detail says what it is; nothing relies on order or color.
+        const facts = el("span", "list-facts"),
+          shown = done ? "" : view.group,
+          // Under a store's own heading or filter, name only the other ones.
+          here = view.store || (shown === "store" ? group : ""),
+          others = shops.filter((shop) => shop !== here);
+        if (fields.includes("store") && others.length)
+          facts.append(
+            listFact(
+              others.length < shops.length
+                ? "Also at"
+                : others.length > 1
+                  ? "Stores"
+                  : "Store",
+              others,
+              "store",
+            ),
+          );
+        if (d.item_category && shown !== "item_category")
+          facts.append(listFact("Category", d.item_category, "category"));
         if (fields.includes("price") && d.price)
-          attrs.push(formatPrice(d.price, d.currency));
+          facts.append(
+            listFact("Price", formatPrice(d.price, d.currency), "price"),
+          );
         if (fields.includes("link_url") && safeShoppingLink(d.link_url))
-          attrs.push(new URL(d.link_url).hostname.replace(/^www\./, ""));
+          facts.append(
+            listFact(
+              "Website",
+              new URL(d.link_url).hostname.replace(/^www\./, ""),
+            ),
+          );
         if (fields.includes("assignee") && d.assignee && shown !== "assignee")
-          attrs.push(userName(d.assignee));
+          facts.append(listFact("Assigned to", userName(d.assignee)));
         if (fields.includes("priority") && d.priority && d.priority !== 3)
-          attrs.push(["Urgent", "High", "Normal", "Low"][d.priority - 1]);
+          facts.append(
+            listFact(
+              "Priority",
+              ["Urgent", "High", "Normal", "Low"][d.priority - 1],
+            ),
+          );
         if (fields.includes("planned_for") && d.planned_for)
-          attrs.push("Planned " + shortDate(d.planned_for));
+          facts.append(listFact("Planned", shortDate(d.planned_for)));
         if (fields.includes("estimate_minutes") && d.estimate_minutes)
-          attrs.push(d.estimate_minutes + " min");
-        if (attrs.length || (fields.includes("due") && d.due)) {
-          const line = el("span", "list-attributes", attrs.join(" · "));
-          if (fields.includes("due") && d.due) {
-            const overdue = !done && d.due < FieldPlanning.localDay();
-            line.append(
-              el(
-                "span",
-                "list-due" + (overdue ? " overdue" : ""),
-                (attrs.length ? " · " : "") +
-                  (overdue ? "Overdue · " : "Due ") +
-                  shortDate(d.due),
-              ),
-            );
-          }
-          detail.append(line);
+          facts.append(listFact("Effort", d.estimate_minutes + " min"));
+        if (fields.includes("due") && d.due) {
+          const overdue = !done && d.due < FieldPlanning.localDay();
+          facts.append(
+            listFact(
+              overdue ? "Overdue" : "Due",
+              shortDate(d.due),
+              "due" + (overdue ? " overdue" : ""),
+            ),
+          );
         }
+        if (facts.childNodes.length) detail.append(facts);
         if (fields.includes("notes") && d.notes)
           detail.append(el("span", "muted", d.notes));
         detail.append(compactHistoryNode(item));
@@ -1535,7 +1578,7 @@ async function editListItem(list, record, initialStore = "") {
       const data = {
         ...v,
         item_category: classification.value,
-        ...(shop ? { store: shop.value() } : {}),
+        ...(shop ? shop.value() : {}),
       };
       for (const key of ["priority", "estimate_minutes"])
         if (key in data) data[key] = Number(data[key] || 0);
@@ -1564,7 +1607,10 @@ async function editListItem(list, record, initialStore = "") {
         mayWrite(),
       );
       nodes.title.after(classification.root);
-      if (nodes.store) shop = storePicker(nodes.store, d.store, mayWrite());
+      if (nodes.store) {
+        shop = storePicker(nodes.store, FieldStores.of(d), mayWrite());
+        delete nodes.store;
+      }
       if (record && mayWrite())
         body.append(
           button(

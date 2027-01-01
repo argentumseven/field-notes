@@ -132,6 +132,7 @@ fn allowed(kind: &str) -> &'static [&'static str] {
             "blocked",
             "quantity",
             "store",
+            "stores",
             "link_url",
             "price",
             "currency",
@@ -266,7 +267,7 @@ fn content_types(record: &Record) -> Result<()> {
             "priority" | "estimate_minutes" => value.as_i64().is_some(),
             "starts_at" | "ends_at" | "remind_at" => value.is_null() || value.as_i64().is_some(),
             "assignee" | "project_id" | "task_id" => value.is_null() || value.is_string(),
-            "fields" | "meal_ingredients" => value
+            "fields" | "meal_ingredients" | "stores" => value
                 .as_array()
                 .is_some_and(|values| values.iter().all(Value::is_string)),
             "meal_plan"

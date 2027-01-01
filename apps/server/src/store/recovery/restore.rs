@@ -332,6 +332,12 @@ impl Store {
                         || field.starts_with("created_")
                         || field == "author_id"
                         || field == "recovery_incarnation"
+                        // "stores" already names the first one.
+                        || (field == "store"
+                            && [before, after]
+                                .iter()
+                                .flatten()
+                                .any(|r| r.record.data.get("stores").is_some()))
                     {
                         continue;
                     }
@@ -460,7 +466,12 @@ impl Store {
             "item_reminders",
             "items_are_tasks",
         ] {
-            if let Some(value) = root.record.data.get(field) {
+            // All the stores of an item, not only the first.
+            let source = match field {
+                "store" if root.record.data.get("stores").is_some() => "stores",
+                _ => field,
+            };
+            if let Some(value) = root.record.data.get(source) {
                 if !value.is_null() && value != &json!("") && value != &json!([]) {
                     let display = if field == "project_id" {
                         // A missing parent will be restored from this state.

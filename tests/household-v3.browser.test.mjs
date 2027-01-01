@@ -132,9 +132,12 @@ test("task filters, grocery store subviews, later notes and irregular event cont
     assert.match(await page.locator(".checklist-items").innerText(), /Bananas/);
     await page.getByLabel("Search this list", { exact: true }).fill("");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
-    assert.equal(
-      await page.getByLabel("Store", { exact: true }).last().inputValue(),
-      "Costco",
+    assert.deepEqual(
+      await page
+        .getByRole("group", { name: "Stores", exact: true })
+        .locator('[aria-pressed="true"]')
+        .allInnerTexts(),
+      ["Costco"],
     );
     await page.getByLabel("Item name", { exact: true }).fill("Coffee");
     await page

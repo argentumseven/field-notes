@@ -67,14 +67,16 @@ const FieldStores = (() => {
         .find(Boolean);
     return match ? match.name : name.slice(0, 120);
   }
-  return { tidy, key, find, similar, fromHost };
+  // Every store an item can be bought at. `store` alone is an item with one.
+  const of = (data) =>
+    data.stores?.length ? data.stores : data.store ? [data.store] : [];
+  return { tidy, key, find, similar, fromHost, of };
 })();
 
 const householdStores = () =>
   [...(state.snapshot?.stores || [])].sort((a, b) =>
     a.name.localeCompare(b.name),
   );
-const NEW_STORE = "\n";
 // The name field shared by "Add a store" on an item and in the manager. It
 // says when the store exists already and offers the likely intended one.
 function storeNameInput(label, use, value = "", except = null, verb = "Use ") {
@@ -99,45 +101,109 @@ function storeNameInput(label, use, value = "", except = null, verb = "Use ") {
   field.node.addEventListener("input", update);
   return { ...field, hint, update };
 }
-// Store choice on an item: the household list, plus one way to extend it.
-function storePicker(node, value, enabled) {
-  const box = el("div", "store-new"),
-    current = FieldStores.find(householdStores(), value)?.name || value || "";
-  const options = () => {
-    node.replaceChildren();
-    const names = householdStores().map((s) => s.name);
-    if (current && !names.includes(current)) names.push(current);
-    for (const [v, t] of [
-      ["", "No store"],
-      ...names.map((n) => [n, n]),
-      [NEW_STORE, "Add a store…"],
-    ]) {
-      const o = el("option", "", t);
-      o.value = v;
-      node.append(o);
-    }
+// Stores on an item: tap every one that sells it, or add a new one.
+function storePicker(placeholder, values, enabled) {
+  const label = placeholder.labels?.[0] || placeholder.previousElementSibling,
+    box = el("div", "store-picker"),
+    row = el("div", "store-filter"),
+    chosen = [
+      ...new Set(
+        values.map((v) => FieldStores.find(householdStores(), v)?.name || v),
+      ),
+    ],
+    extra = [];
+  let adding = false;
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Stores");
+  const pick = (name) => {
+    if (
+      !householdStores().some((s) => s.name === name) &&
+      !extra.includes(name)
+    )
+      extra.push(name);
+    if (!chosen.includes(name)) chosen.push(name);
   };
-  options();
-  node.value = current;
   const typed = storeNameInput("New store name", (store) => {
-    node.value = store.name;
-    box.hidden = true;
-    node.focus();
+    pick(store.name);
+    close();
   });
-  box.append(typed.label, typed.node, typed.hint);
-  box.hidden = true;
-  node.addEventListener("change", () => {
-    box.hidden = node.value !== NEW_STORE;
-    if (!box.hidden) typed.node.focus();
-  });
-  typed.node.disabled = !enabled;
-  node.after(box);
+  // A typed name joins the choice; an empty box is not an error.
+  const take = () => {
+    const name = FieldStores.tidy(typed.node.value);
+    if (name) pick(FieldStores.find(householdStores(), name)?.name || name);
+    close();
+  };
+  const form = el("div", "store-new"),
+    close = () => {
+      adding = false;
+      typed.node.value = "";
+      typed.update();
+      draw();
+      row.lastElementChild?.focus();
+    };
+  typed.node.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    take();
+  };
+  form.append(
+    typed.label,
+    typed.node,
+    button("Add this store", take),
+    typed.hint,
+  );
+  function draw() {
+    row.replaceChildren();
+    const names = [
+      ...new Set([
+        ...householdStores().map((s) => s.name),
+        ...chosen,
+        ...extra,
+      ]),
+    ];
+    for (const name of names) {
+      const on = chosen.includes(name),
+        chip = button(
+          name,
+          () => {
+            if (on) chosen.splice(chosen.indexOf(name), 1);
+            else chosen.push(name);
+            draw();
+            [...row.children].find((n) => n.textContent === name)?.focus();
+          },
+          "store-chip" + (on ? " selected" : ""),
+        );
+      chip.setAttribute("aria-pressed", String(on));
+      chip.disabled = !enabled;
+      row.append(chip);
+    }
+    if (!names.length && !enabled) row.append(el("span", "muted", "No store"));
+    form.hidden = !adding;
+    if (enabled && !adding)
+      row.append(
+        button(
+          "Add a store…",
+          () => {
+            adding = true;
+            draw();
+            typed.node.focus();
+          },
+          "quiet",
+        ),
+      );
+  }
+  draw();
+  box.append(
+    row,
+    form,
+    el("p", "item-sub", "Choose every store that sells it, or none."),
+  );
+  if (label) label.textContent = "Stores";
+  placeholder.replaceWith(box);
   return {
     value() {
-      if (node.value !== NEW_STORE) return node.value;
-      const name = FieldStores.tidy(typed.node.value);
-      if (!name) throw Error("Enter the new store’s name or choose another.");
-      return FieldStores.find(householdStores(), name)?.name || name;
+      if (adding) take();
+      return { store: chosen[0] || "", stores: [...chosen] };
     },
   };
 }
@@ -145,12 +211,14 @@ function storePicker(node, value, enabled) {
 function storeFilter(items, selected, choose) {
   const row = el("div", "store-filter"),
     open = (list) => list.filter((t) => t.data.status !== "done").length,
-    at = (name) => items.filter((t) => (t.data.store || "") === name);
+    at = (name) =>
+      items.filter((t) => {
+        const stores = FieldStores.of(t.data);
+        return name ? stores.includes(name) : !stores.length;
+      });
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", "Filter by store");
-  const names = [
-    ...new Set(items.map((t) => t.data.store || "").filter(Boolean)),
-  ];
+  const names = [...new Set(items.flatMap((t) => FieldStores.of(t.data)))];
   if (selected && selected !== "__none" && !names.includes(selected))
     names.push(selected);
   names.sort((a, b) => a.localeCompare(b));
@@ -183,7 +251,8 @@ function storeFilter(items, selected, choose) {
 // The household list itself. Anyone who may edit lists can change it.
 async function manageStores() {
   const used = (store) =>
-    records("task").filter((t) => t.data.store === store.name).length;
+    records("task").filter((t) => FieldStores.of(t.data).includes(store.name))
+      .length;
   let body,
     open = null;
   const act = async (...args) => {
@@ -243,7 +312,7 @@ async function manageStores() {
         "p",
         "",
         (count === 1 ? "1 item stays" : count + " items stay") +
-          " on your lists without a store.",
+          " on your lists without this store.",
       ),
       button(
         "Delete " + store.name,

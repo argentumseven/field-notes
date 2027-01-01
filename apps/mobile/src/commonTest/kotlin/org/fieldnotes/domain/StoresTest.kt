@@ -31,7 +31,7 @@ class StoresTest {
         assertEquals(listOf("Corner Shop","Costco Wholesale","Lidl"),stores.map{it.name})
         assertEquals("",stores.first().id)
         val names=StoreNames(stores)
-        assertEquals(listOf("Costco Wholesale","Corner Shop","Corner Shop","Lidl"),rows.map(names::of))
+        assertEquals(listOf("Costco Wholesale","Corner Shop","Corner Shop","Lidl").map{listOf(it)},rows.map(names::of))
         assertEquals("Costco Wholesale",names.shown("PRICE CLUB"));assertEquals("",names.shown(""))
         // Store edits are not records and never appear among them.
         assertEquals(rows.map{it.id}.toSet(),projectRecords(cache).map{it.record.id}.toSet())
@@ -47,6 +47,28 @@ class StoresTest {
         assertEquals("",shown.getValue("milk").text("store"));assertEquals("done",shown.getValue("milk").text("status"))
         assertEquals("Aldi",shown.getValue("rice").text("store"))
         assertEquals(listOf("Aldi"),householdStores(cache).map{it.name})
+    }
+
+    @Test fun anItemCountsAtEveryStoreAndLosesOnlyTheDeletedOne() {
+        val milk=item("milk","Costco").let{it.copy(data=withItemStores(it.data,listOf("Costco","aldi","Corner shop")))}
+        assertEquals("Costco",milk.data.text("store"));assertEquals(listOf("Costco","aldi","Corner shop"),itemStores(milk.data))
+        assertEquals(listOf("Aldi"),itemStores(item("rice","Aldi").data));assertEquals(emptyList(),itemStores(item("x","").data))
+        val snapshot=Snapshot(1,"epoch",1,1,listOf(milk),Actor("owner","Owner","owner","s"),stores=listOf(costco,aldi))
+        assertEquals(listOf("Aldi","Corner shop","Costco"),householdStores(Cache(snapshot=snapshot)).map{it.name})
+        assertEquals(listOf("Costco","Aldi","Corner shop"),StoreNames(listOf(costco,aldi)).of(milk))
+        // Names that became one store show once.
+        assertEquals(listOf("Costco"),StoreNames(listOf(costco)).of(milk.copy(data=withItemStores(milk.data,listOf("Price Club","costco")))))
+        val deleted=projectRecords(Cache(snapshot=snapshot,outbox=listOf(Pending(command("store.delete","s1"))))).single().record.data
+        assertEquals(listOf("aldi","Corner shop"),itemStores(deleted));assertEquals("aldi",deleted.text("store"))
+        val single=projectRecords(Cache(snapshot=snapshot,outbox=listOf(Pending(command("task.update","milk","store" to "Lidl".j()))))).single().record.data
+        assertEquals(listOf("Lidl"),itemStores(single))
+    }
+    @Test fun severalStoresWaitForAServerThatKeepsThem()=runTest {
+        var next=0;val home=Home(seed().snapshot!!){saved(null)}.apply{offline=false}
+        val vault=Memory(seed(setOf(STORES_FEATURE,"household-planner-v3")));val model=Workspace(home,vault,{"id-${next++}"},backgroundScope,{1_010});model.initialize()
+        model.enqueue("task.create","milk",obj("title" to "Milk".j(),"store" to "Costco".j(),"stores" to JsonArray(listOf("Costco".j(),"Aldi".j()))),null);model.sync()
+        assertEquals(emptyList(),home.sent);val kept=vault.value.conflicts.single()
+        assertContains(kept.reason,"several stores");assertEquals(listOf("Costco","Aldi"),itemStores(kept.command.data))
     }
 
     private class Memory(var value:Cache):Vault {

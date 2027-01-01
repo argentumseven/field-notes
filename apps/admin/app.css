@@ -1257,10 +1257,6 @@ main {
 .checklist-open > strong {
   font-size: var(--text-l);
 }
-.list-attributes {
-  color: var(--accent);
-  font-size: var(--text-xs);
-}
 .list-thumbnail {
   width: 72px;
   height: 72px;
@@ -2617,10 +2613,6 @@ dialog {
 .checklist-open .type-badges > .type-badge:first-child {
   display: none;
 }
-.list-attributes {
-  font-size: var(--text-s);
-  font-weight: 560;
-}
 .checklist-actions {
   flex-direction: row;
   align-items: center;
@@ -3661,9 +3653,71 @@ select:not([multiple]):disabled {
 .checklist-items .open-items > .store-heading:first-child {
   margin-top: 0;
 }
-.list-due.overdue {
+/* Row details: a small label, then its value. Stores are chips because an item
+   can have several; the quantity belongs to the name. */
+.checklist-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+}
+.checklist-name strong {
+  font-size: var(--text-l);
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.list-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-5);
+  margin: 3px 0;
+}
+.list-fact-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+  font-size: var(--text-s);
+}
+.fact-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 450;
+}
+.fact-value {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.list-fact-item.quantity {
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+.list-fact-item.store .fact-value {
+  padding: 1px 8px;
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+}
+.list-fact-item.overdue > span {
   color: var(--danger);
-  font-weight: 650;
+}
+.checked-items .checklist-name strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.store-picker {
+  margin-bottom: var(--space-3);
+}
+.store-picker .store-filter {
+  margin: var(--space-2) 0;
+}
+.store-picker .store-chip.selected::before {
+  content: "✓" / "";
+}
+.store-new button {
+  margin-top: var(--space-2);
 }
 a.button-link {
   display: inline-flex;

@@ -108,7 +108,6 @@ impl Store {
         for (field, max) in [
             ("item_category", 320),
             ("quantity", 80),
-            ("store", 120),
             ("link_url", 2048),
             ("price", 16),
             ("currency", 3),

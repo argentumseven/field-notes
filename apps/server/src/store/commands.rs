@@ -192,6 +192,7 @@ impl Store {
                         "blocked",
                         "quantity",
                         "store",
+                        "stores",
                         "category",
                         "category_override",
                         "item_category",
@@ -221,6 +222,7 @@ impl Store {
                 record.data["created_at"] = json!(now());
                 self.planning(&c.data, &mut record, importing)?;
                 Self::list_item_fields(&c.data, &mut record)?;
+                self.item_store_fields(&c.data, &mut record)?;
                 Self::reminders(&c.data, &mut record)?;
                 self.reminder_options(&c.data, &mut record, &actor)?;
                 self.assignment(&c.data, &mut record)?;
@@ -243,6 +245,7 @@ impl Store {
                         "blocked",
                         "quantity",
                         "store",
+                        "stores",
                         "category",
                         "category_override",
                         "item_category",
@@ -274,6 +277,7 @@ impl Store {
                 }
                 self.planning(&c.data, &mut record, importing)?;
                 Self::list_item_fields(&c.data, &mut record)?;
+                self.item_store_fields(&c.data, &mut record)?;
                 Self::reminders(&c.data, &mut record)?;
                 self.reminder_options(&c.data, &mut record, &actor)?;
                 self.assignment(&c.data, &mut record)?;

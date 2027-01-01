@@ -1,5 +1,28 @@
 # Implementation and validation record
 
+## Lists: hand-set categories, several stores per item, labelled rows — 2027-01-01
+
+Unreleased changes on top of 0.13.0, reported from use.
+
+- **Categories** are only ever set by a person. Quick add and grouping no longer
+  guess one from the item's name, and the word "aisle" is gone. Categories already
+  saved are unchanged; guessed ones cannot be told apart from chosen ones.
+- **Stores:** an item can have up to 20. `stores` holds them all and `store` keeps
+  the first for 0.13.0 phones, whose edits do not drop the others. A newer phone
+  offers one store per item until its server has `item-stores-v1`.
+- **Rows** label each detail instead of one colored line separated by dots.
+
+Checks (automated, this container):
+- `npm test`, the browser suite, `cargo test` 31 of 31, Python 142 of 142 as an
+  ordinary user and Kotlin host tests 225 of 225 pass. One history test first
+  failed on a port already in use and passed when run again.
+- New tests cover edits from an older phone, rename, combine and delete with
+  several stores, history, restart, limits, and the held edit on an older server.
+- The ARM64 debug APK builds and passes its package checks.
+- The web list and grocery pictures were retaken. The Android pictures were not,
+  and still show the 0.13.0 rows.
+- Not run: emulator and physical phone checks, and an installed server upgrade.
+
 ## Screenshot refresh for 0.13.0 — 2026-12-29
 
 The web and Android pictures in `docs/screenshots` were retaken from the 0.13.0

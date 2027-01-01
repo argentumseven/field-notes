@@ -70,7 +70,8 @@ import org.fieldnotes.domain.*
             Panel(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(item.text("title","Recovered change"),style=MaterialTheme.typography.titleSmall)
                 payload.text("reason").takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
-                for(key in listOf("body","notes","quantity","store","link_url","price"))data.text(key).takeIf{it.isNotBlank()}?.let{Text(if(key in setOf("body","notes"))it else "$key: $it",style=MaterialTheme.typography.bodySmall)}
+                itemStores(data).takeIf{it.isNotEmpty()}?.let{Text("stores: "+it.joinToString(", "),style=MaterialTheme.typography.bodySmall)}
+                for(key in listOf("body","notes","quantity","link_url","price"))data.text(key).takeIf{it.isNotBlank()}?.let{Text(if(key in setOf("body","notes"))it else "$key: $it",style=MaterialTheme.typography.bodySmall)}
                 var parent by remember(item.text("id")){mutableStateOf(data.text("task_id").takeIf{id->cache.snapshot?.records?.any{it.id==id&&it.kind=="task"}==true}.orEmpty())}
                 if(kind in setOf("image","comment"))ViewChoice("Attach to task",parent,listOf("" to "Choose a task")+plannerTasks(cache).map{it.record.id to it.record.data.text("title")}){parent=it}
                 if(item["has_image"]==JsonPrimitive(true))Text("Attached image is retained in the encrypted archive.",style=MaterialTheme.typography.bodySmall)

@@ -184,7 +184,7 @@ function recordTypeLabel(record) {
 }
 // kind: false leaves out the record type where the page already says it
 // (every card on Notes is a note), keeping the category badges.
-function typeBadges(record, { kind = true } = {}) {
+function typeBadges(record, { kind = true, itemCategory = true } = {}) {
   const group = el("span", "type-badges");
   if (kind) group.append(el("span", "type-badge", recordTypeLabel(record)));
   const parent = record.kind === "task" ? byId(record.data.project_id) : null;
@@ -202,7 +202,7 @@ function typeBadges(record, { kind = true } = {}) {
         categoryChoices(category).find(([key]) => key === category)?.[1] || "Saved category",
       ),
     );
-  if (record.kind === "task" && record.data.item_category)
+  if (itemCategory && record.kind === "task" && record.data.item_category)
     group.append(
       el("span", "type-badge item-category", record.data.item_category),
     );

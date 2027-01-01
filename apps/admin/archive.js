@@ -636,6 +636,7 @@ window.FieldArchive = (() => {
             data = { ...record.data, ...command.data };
           details.append(el("summary", "", item.title || "Recovered change"));
           if (payload.reason) details.append(el("p", "muted", payload.reason));
+          if (data.stores?.length) data.store = data.stores.join(", ");
           for (const key of [
             "title",
             "body",

@@ -3,11 +3,15 @@
 //! still read them, but the server decides its spelling. A store's earlier names
 //! stay as aliases, so a rename or merge never rewrites items, advances their
 //! revisions or conflicts with edits queued on a phone.
+//!
+//! An item may be sold at several stores. `stores` then lists all of them and
+//! `store` repeats the first, which is all an older app reads or writes.
 use super::*;
 
 const MAX_NAME: usize = 120;
 const MAX_STORES: usize = 300;
 const MAX_ALIASES: usize = 100;
+const MAX_ITEM_STORES: usize = 20;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct HouseholdStore {
@@ -50,6 +54,34 @@ fn find<'a>(stores: &'a [HouseholdStore], name: &str) -> Option<&'a HouseholdSto
             .iter()
             .find(|s| s.aliases.iter().any(|a| key(a) == wanted))
     })
+}
+
+/// Every store named on an item, first one first.
+pub(super) fn item_stores(data: &Value) -> Vec<String> {
+    let all: Vec<String> = data["stores"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    let names = if all.is_empty() {
+        vec![data["store"].as_str().unwrap_or("").to_owned()]
+    } else {
+        all
+    };
+    names.into_iter().filter(|n| !tidy(n).is_empty()).collect()
+}
+/// One store needs no list, so items that never had two keep their old form.
+fn set_item_stores(data: &mut Value, names: Vec<String>) {
+    if !names.is_empty() || data.get("store").is_some() {
+        data["store"] = json!(names.first().cloned().unwrap_or_default());
+    }
+    if names.len() > 1 {
+        data["stores"] = json!(names);
+    } else if let Some(data) = data.as_object_mut() {
+        data.remove("stores");
+    }
 }
 
 impl Store {
@@ -98,10 +130,7 @@ impl Store {
     fn used_store_names(&self) -> Result<Vec<String>> {
         let mut names = Vec::new();
         for id in self.live_tasks()? {
-            let name = tidy(self.record(&id)?.data["store"].as_str().unwrap_or(""));
-            if !name.is_empty() {
-                names.push(name);
-            }
+            names.extend(item_stores(&self.record(&id)?.data).iter().map(|n| tidy(n)));
         }
         Ok(names)
     }
@@ -166,12 +195,67 @@ impl Store {
         if record.kind != "task" {
             return;
         }
-        let name = record.data["store"].as_str().unwrap_or("");
-        if name.is_empty() {
-            return;
+        // Two names on one item can since have become the same store.
+        let mut seen = std::collections::BTreeSet::new();
+        let shown = item_stores(&record.data)
+            .iter()
+            .map(|name| find(stores, name).map_or_else(|| tidy(name), |s| s.name.clone()))
+            .filter(|name| seen.insert(key(name)))
+            .collect();
+        set_item_stores(&mut record.data, shown);
+    }
+    /// The stores an edit asks for. An older app knows only `store`: the other
+    /// stores it cannot show stay, unless it says the item has no store at all.
+    pub(super) fn item_store_fields(&self, data: &Value, record: &mut Record) -> Result<()> {
+        if let Some(value) = data.get("store") {
+            let name = value
+                .as_str()
+                .ok_or(Fault(400, "store must be text".into()))?;
+            if name.len() > MAX_NAME {
+                return fail(400, "List field is too long");
+            }
         }
-        let shown = find(stores, name).map_or_else(|| tidy(name), |s| s.name.clone());
-        record.data["store"] = json!(shown);
+        if let Some(value) = data.get("stores") {
+            let names = value
+                .as_array()
+                .filter(|names| names.len() <= MAX_ITEM_STORES)
+                .ok_or(Fault(
+                    400,
+                    format!("Choose up to {MAX_ITEM_STORES} stores for an item"),
+                ))?
+                .iter()
+                .map(|name| {
+                    name.as_str()
+                        .filter(|n| n.len() <= MAX_NAME)
+                        .map(str::to_owned)
+                        .ok_or(Fault(400, "Store names must be short text".into()))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            record.data["store"] = json!("");
+            set_item_stores(
+                &mut record.data,
+                names.into_iter().filter(|n| !tidy(n).is_empty()).collect(),
+            );
+        } else if let Some(name) = data["store"].as_str() {
+            let known = self.stores()?;
+            let same = |a: &str, b: &str| match (find(&known, a), find(&known, b)) {
+                (Some(a), Some(b)) => a.id == b.id,
+                _ => key(a) == key(b),
+            };
+            let mut names = Vec::new();
+            if !tidy(name).is_empty() {
+                names.push(name.to_owned());
+                names.extend(
+                    item_stores(&record.data)
+                        .into_iter()
+                        .skip(1)
+                        .filter(|other| !same(other, name)),
+                );
+            }
+            record.data["store"] = json!("");
+            set_item_stores(&mut record.data, names);
+        }
+        Ok(())
     }
     /// The defined spelling for a name on an item. A name nobody defined yet,
     /// for example from an older app, an import or a restored version, joins the
@@ -180,11 +264,8 @@ impl Store {
         if record.kind != "task" {
             return Ok(());
         }
-        let Some(name) = record.data["store"].as_str().filter(|s| !s.is_empty()) else {
-            return Ok(());
-        };
-        let name = tidy(name);
-        if !name.is_empty() {
+        for name in item_stores(&record.data) {
+            let name = tidy(&name);
             let stores = self.stores()?;
             if find(&stores, &name).is_none() {
                 self.new_store(&stores, &id(), name)?;
@@ -275,13 +356,18 @@ impl Store {
             }
             "store.delete" => {
                 fields(&c.data, &[])?;
-                // The items stay and simply have no store. Their revisions do
+                // The items stay and simply lose this store. Their revisions do
                 // too, so checking one off on an offline phone still applies.
                 for id in self.live_tasks()? {
                     let mut item = self.record(&id)?;
-                    let name = item.data["store"].as_str().unwrap_or("");
-                    if find(&stores, name).is_some_and(|s| s.id == before.id) {
-                        item.data["store"] = json!("");
+                    let names = item_stores(&item.data);
+                    let left: Vec<_> = names
+                        .iter()
+                        .filter(|n| find(&stores, n).is_none_or(|s| s.id != before.id))
+                        .cloned()
+                        .collect();
+                    if left.len() < names.len() {
+                        set_item_stores(&mut item.data, left);
                         self.save(&item, None)?;
                     }
                 }

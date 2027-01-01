@@ -144,7 +144,7 @@ impl Store {
             "pinned",
             "blocked",
             "quantity",
-            "store",
+            "stores",
             "link_url",
             "price",
             "currency",
@@ -171,12 +171,21 @@ impl Store {
             "width",
             "height",
         ] {
-            history_diff(
-                field,
-                before.and_then(|r| r.data.get(field)),
-                after.and_then(|r| r.data.get(field)),
-                &mut raw,
-            );
+            // One line for the stores of an item, however many it has.
+            let (field, old, new) = if field == "stores" {
+                let names = |r: Option<&Record>| {
+                    r.and_then(|r| match super::stores::item_stores(&r.data).as_slice() {
+                        [] => r.data.get("store").cloned(),
+                        [one] => Some(json!(one)),
+                        many => Some(json!(many)),
+                    })
+                };
+                ("store", names(before), names(after))
+            } else {
+                let value = |r: Option<&Record>| r.and_then(|r| r.data.get(field)).cloned();
+                (field, value(before), value(after))
+            };
+            history_diff(field, old.as_ref(), new.as_ref(), &mut raw);
         }
         if let Some(reason) = reason {
             history_diff("reason", None, Some(reason), &mut raw)

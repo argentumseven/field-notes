@@ -623,6 +623,7 @@ class Workspace(
                     (c.data["reminders"] as? JsonObject)?.containsKey("timing_version")==true&&!cache.supportsReminderTiming()->"This saved edit needs the newer server’s custom reminder timing. Update the server; the complete edit is kept."
                     c.data.keys.any{it in setOf("note_type","ingredients","instructions","location")}&&!cache.supportsPlannerDetails()->"This saved edit needs newer recipe/location fields. Update the server; the complete edit is kept."
                     c.data.containsKey("item_category")&&!cache.supportsItemContexts()->"This saved item category needs a newer server. Update the server; the complete edit is kept."
+                    c.data.containsKey("stores")&&!cache.supportsItemStores()->"This saved edit chooses several stores. Update the paired server; the complete edit is kept in Retained changes."
                     c.action.startsWith("store.")&&!cache.supportsStores()->"This saved store edit needs the updated server. Update the server, then reapply it."
                     c.action=="list.unbundle"&&cache.compatibility?.features?.contains("list-unbundle-v1")!=true->"This queued list release requires the updated server. All linked work is retained for review."
                     (c.data.text("category").startsWith("custom:")||c.data["category_override"]==JsonPrimitive(true))&&!cache.supportsHouseholdCategories()->"This saved custom category edit needs the updated server; the whole edit is kept for review."
@@ -791,7 +792,9 @@ fun projectRecords(cache: Cache): List<VisibleRecord> {
                 "task.release", "task.reopen" -> obj("status" to "todo".j(), "claimant" to JsonNull)
                 else -> obj()
             }
-            val base=if(change.containsKey("reminders"))JsonObject(d-setOf("reminder_rules","reminder_timing_rules","reminder_schedule_rules","reminder_interval_rules","reminder_after_rules"))else d
+            // An edit made before several stores were possible names only one.
+            val kept=if(change.containsKey("store")&&!change.containsKey("stores"))JsonObject(d-"stores")else d
+            val base=if(change.containsKey("reminders"))JsonObject(kept-setOf("reminder_rules","reminder_timing_rules","reminder_schedule_rules","reminder_interval_rules","reminder_after_rules"))else kept
             val audioBase=if(change.containsKey("reminder_options"))JsonObject(base-"reminder_audio_options")else base
             rows[c.target] = VisibleRecord(current.record.copy(data = JsonObject(audioBase + change)), true)
         }

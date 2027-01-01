@@ -5,7 +5,18 @@ import kotlinx.serialization.json.*
 const val STORES_FEATURE="household-stores-v1"
 /** Older servers keep whatever an item says; only newer ones hold the list. */
 fun Cache.supportsStores()=compatibility?.let {!it.blocked&&STORES_FEATURE in it.features}==true
+/** Without it a server keeps one store per item. */
+const val ITEM_STORES_FEATURE="item-stores-v1"
+fun Cache.supportsItemStores()=compatibility?.let {!it.blocked&&ITEM_STORES_FEATURE in it.features}==true
 const val MAX_STORE_NAME=80
+const val MAX_ITEM_STORES=20
+
+/** Every store an item can be bought at. `store` repeats the first one, which is
+ * all an older app or server knows. */
+fun itemStores(data:JsonObject):List<String> =
+    ((data["stores"] as? JsonArray)?.mapNotNull{(it as? JsonPrimitive)?.contentOrNull}?.ifEmpty{null} ?: listOf(data.text("store"))).filter{it.isNotBlank()}
+fun withItemStores(data:JsonObject,names:List<String>,several:Boolean=true):JsonObject =
+    JsonObject(data+("store" to names.firstOrNull().orEmpty().j())+(if(several)mapOf("stores" to JsonArray(names.map{it.j()})) else emptyMap()))
 
 fun tidyStoreName(name:String)=name.split(Regex("[\\s\\p{Cc}]+")).filter{it.isNotEmpty()}.joinToString(" ")
 /** Same rule as the server: case, spacing and punctuation never make a
@@ -55,16 +66,19 @@ fun applyStoreCommand(stores:List<HouseholdStore>,command:Command):List<Househol
         else->stores
     }
 }
-/** The item without its store when that is [store], otherwise null. */
-fun withoutStore(record:Record,store:HouseholdStore):Record? = record.takeIf{it.kind=="task"&&findStore(listOf(store),it.data.text("store"))!=null}
-    ?.let{it.copy(data=JsonObject(it.data+("store" to "".j())))}
+/** The item without [store] when it is one of its stores, otherwise null. */
+fun withoutStore(record:Record,store:HouseholdStore):Record? {
+    if(record.kind!="task")return null
+    val names=itemStores(record.data);val left=names.filter{findStore(listOf(store),it)==null}
+    return if(left.size==names.size)null else record.copy(data=withItemStores(record.data,left))
+}
 /** The household list including edits still queued on this phone. Names that so
  * far exist only on items, queued offline or kept by an older server, are listed
  * with an empty id: they can be picked, and the server defines them on sync. */
 fun householdStores(cache:Cache,rows:List<VisibleRecord> = projectRecords(cache)):List<HouseholdStore> {
     val defined=cache.outbox.fold(cache.snapshot?.stores.orEmpty()){list,item->applyStoreCommand(list,item.command)}
     val names=StoreNames(defined)
-    val loose=rows.filter{it.record.kind=="task"}.map{tidyStoreName(it.record.data.text("store"))}
+    val loose=rows.filter{it.record.kind=="task"}.flatMap{itemStores(it.record.data)}.map(::tidyStoreName)
         .filter{it.isNotEmpty()&&!names.knows(it)}.groupBy(::storeKey).values
         .map{same->val counts=same.groupingBy{it}.eachCount();HouseholdStore("",counts.keys.maxWith(compareBy({counts.getValue(it)},{name->if(name.any(Char::isUpperCase))1 else 0})))}
     return (defined+loose).sortedBy{it.name.lowercase()}
@@ -78,5 +92,6 @@ class StoreNames(stores:List<HouseholdStore>) {
     }
     fun knows(name:String)=storeKey(name) in byKey
     fun shown(name:String)=byKey[storeKey(name)] ?: tidyStoreName(name)
-    fun of(record:Record)=shown(record.data.text("store"))
+    /** Two names on one item can since have become the same store. */
+    fun of(record:Record)=itemStores(record.data).map(::shown).distinct()
 }

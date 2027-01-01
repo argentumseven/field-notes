@@ -65,19 +65,23 @@ class AppShellTest {
         onNodeWithText("Bread").assertIsDisplayed();onNodeWithText("Milk").assertDoesNotExist()
         // A new item starts in the store being shown.
         onNodeWithText("Add item",useUnmergedTree=true).performClick()
-        onNodeWithText("Store: Costco").performClick()
-        onNodeWithText("Add a store…").performClick()
+        onNodeWithTag("item-store-Costco").assertIsSelected()
+        onNodeWithText("Add a store…").performScrollTo().performClick()
         val name=onNode(hasText("Store name") and hasSetTextAction())
         name.performTextInput("COSTCO");onNodeWithText("Costco is already in the list.").assertIsDisplayed()
         onAllNodesWithText("Add store").filterToOne(hasClickAction()).assertIsNotEnabled()
         name.performTextReplacement("Aldii");onNodeWithText("Did you mean Aldi?").assertIsDisplayed()
         onNodeWithText("Use Aldi").performClick()
-        onNodeWithText("Store: Aldi").assertIsDisplayed()
+        // Both stores stay chosen, and the item shows under each.
+        onNodeWithTag("item-store-Aldi").assertIsSelected();onNodeWithTag("item-store-Costco").assertIsSelected()
+        app.shot("item-stores")
         onNode(hasText("Item name") and hasSetTextAction()).performTextInput("Oats")
         onNodeWithText("Add item").performClick();waitForIdle()
-        runOnIdle {assertEquals("Aldi",app.vault.value.outbox.single().command.data.text("store"))}
+        runOnIdle {assertEquals(listOf("Costco","Aldi"),itemStores(app.vault.value.outbox.single().command.data))}
         onNodeWithTag("store-filter-Aldi").performScrollTo().performClick()
         onNodeWithText("Oats").assertIsDisplayed();onNodeWithText("Bread").assertDoesNotExist()
+        onNodeWithText("Also at").assertIsDisplayed()
+        app.shot("item-stores-row")
         onNodeWithText("Clear filters").assertDoesNotExist()
         onNodeWithTag("store-filter-*").performScrollTo().performClick();onNodeWithText("Apples").assertIsDisplayed()
     }
@@ -91,7 +95,7 @@ class AppShellTest {
         onNodeWithContentDescription("Rename Costco").assertDoesNotExist();onNodeWithText("4 items").assertIsDisplayed()
         // A store with items can always go; the items stay.
         onNodeWithContentDescription("Delete Corner shop").performClick()
-        onNodeWithText("8 items stay on your lists without a store.").assertIsDisplayed()
+        onNodeWithText("8 items stay on your lists without this store.").assertIsDisplayed()
         onNodeWithText("Delete store").performClick();waitForIdle()
         onNodeWithContentDescription("Delete Corner shop").assertDoesNotExist()
         runOnIdle {assertEquals(listOf("store.merge" to "s1","store.delete" to "s2"),app.vault.value.outbox.map{it.command.action to it.command.target})}
@@ -260,7 +264,7 @@ class AppShellTest {
                 snapshot=Snapshot(1,EPOCH,1,1,records,Actor("owner","Sophia","owner","session"),stores=listOf(HouseholdStore("s1","Costco",revision=3),HouseholdStore("s2","Corner shop",revision=1),HouseholdStore("s3","Aldi",revision=1))),
                 people=listOf(HouseholdPerson("owner","Sophia",true),HouseholdPerson("alex","Alex",true)),
                 preferences=Preferences(theme=theme,visibilityChoiceSeen=true,calendarMeals=true),
-                compatibility=ServerCompatibility(version="fixture",minimumClient=1,recommendedClient=1,features=setOf(STORES_FEATURE,"household-planner-v3","project-workspaces-v1","history-v1","item-context-v1","planner-details-v1","meal-planning-v1","meal-groceries-v1")))
+                compatibility=ServerCompatibility(version="fixture",minimumClient=1,recommendedClient=1,features=setOf(STORES_FEATURE,ITEM_STORES_FEATURE,"household-planner-v3","project-workspaces-v1","history-v1","item-context-v1","planner-details-v1","meal-planning-v1","meal-groceries-v1")))
         }
     }
 }
