@@ -29,7 +29,7 @@ the separate checkbox is gone, and the stored flag follows the type.
 
 | Type | Header summary | Grouped by default | Checked items are |
 | --- | --- | --- | --- |
-| Groceries | to buy and in the cart; a total when the Price field is on | Aisle | In the cart |
+| Groceries | to buy and in the cart; a total when the Price field is on | Grocery category, once any item has one | In the cart |
 | Online shopping | to buy and bought; a total to spend from prices | Store | Bought |
 | Task list | open and done counts and a progress bar | Assignee, else due date | Done |
 | General and Custom | unchecked and checked counts | None (item category available) | Checked |
@@ -37,18 +37,17 @@ the separate checkbox is gone, and the stored flag follows the type.
 - **Quick add.** Every list has one line at the top. Type and press Enter to add
   an item; with nothing typed, **Add item** opens the full item form.
   - On a grocery list, "2 red onions" becomes **Red onions** with quantity 2.
-    It also gets a first aisle guess (Produce) from whole-word matches.
+    Its category stays empty until someone chooses one.
   - On a shopping list, a pasted link becomes the item's web link. The item is
     titled from the page address and gets the matching store from the household
     list, or else the site's name.
-- **Aisle groups** are a display guess when an item has no item category. They
-  never change the stored item. The default grouping is the first one the items
-  can fill. A **Group by** you pick yourself stays for that list until the page
-  is reloaded.
-- **Rows** show only the fields the type uses: quantity, store, aisle, price,
-  link, assignee, priority, planned day, effort and due date. Overdue dates are
-  marked, and a web link opens in a new tab without sharing the page you came
-  from.
+- **Categories are set by hand.** Nothing is guessed from an item's name, and
+  items without a category are listed under **Uncategorized**. The default
+  grouping is the first one the items can fill. A **Group by** you pick yourself
+  stays for that list until the page is reloaded.
+- **Rows** show only the fields the type uses: quantity, store, price, link,
+  assignee, priority, planned day, effort and due date. Overdue dates are marked,
+  and a web link opens in a new tab without sharing the page you came from.
 
 ## Non-destructive list release
 

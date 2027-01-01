@@ -239,25 +239,3 @@ test("Add targets a chosen Groceries-type list, never one picked by title", () =
   meals.rememberTarget("");
   assert.equal(meals.rememberedTarget(), "");
 });
-
-test("grocery quick add guesses an aisle from whole words only", () => {
-  const cases = [
-    ["Red onions", "Produce"],
-    ["2 cups red lentils", "Pantry"],
-    ["Frozen peas", "Frozen"],
-    ["Greek yogurt", "Dairy & eggs"],
-    ["Corn tortillas", "Bakery"],
-    ["White fish fillets", "Meat & seafood"],
-    ["Dish soap", "Cleaning & household"],
-    ["Saltines", ""],
-    ["Batteries", ""],
-  ];
-  for (const [name, aisle] of cases)
-    assert.equal(meals.aisleFor(meals.parse(name).name), aisle, name);
-  // The guess is always one of the grocery category choices.
-  const choices = new Set(["Produce", "Dairy & eggs", "Meat & seafood", "Bakery", "Pantry", "Frozen", "Drinks", "Snacks", "Cleaning & household", "Personal care", "Pet supplies", "Other"]);
-  for (const [name] of cases) {
-    const aisle = meals.aisleFor(name);
-    assert(!aisle || choices.has(aisle), name + " → " + aisle);
-  }
-});

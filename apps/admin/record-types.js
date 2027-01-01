@@ -102,7 +102,7 @@ function itemCategoryFilters(items, selected = "all") {
   const values = items.map((t) => t.data.item_category || "").filter(Boolean);
   if (selected.startsWith("value:")) values.push(selected.slice(6));
   return [
-    ["all", "All item categories"],
+    ["all", "All categories"],
     ["none", "Uncategorized"],
     ...[...new Set(values)]
       .sort((a, b) => a.localeCompare(b))

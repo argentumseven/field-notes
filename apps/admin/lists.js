@@ -47,11 +47,11 @@ const listTypeInfo = {
   },
   groceries: {
     blurb:
-      "Food and household shopping with quantities, stores and aisles. Upcoming meals suggest what to add.",
+      "Food and household shopping with quantities, stores and categories. Upcoming meals suggest what to add.",
     done: "In the cart",
     open: "to buy",
     groups: [
-      ["aisle", "Aisle"],
+      ["item_category", "Item category"],
       ["store", "Store"],
       ["none", "No grouping"],
     ],
@@ -230,8 +230,8 @@ function quickAddForm(list, info, view, finished = false) {
   return form;
 }
 // Quick add: one line becomes an item. Grocery lines keep their amount as the
-// quantity and get a first aisle guess; a pasted link on a shopping list
-// becomes the item's link.
+// quantity; a pasted link on a shopping list becomes the item's link. The
+// category is never guessed: only a person sets it.
 function quickItem(list, text) {
   const fields = fieldsOf(list),
     type = listType(list),
@@ -265,9 +265,6 @@ function quickItem(list, text) {
       title: (parsed.quantity ? parsed.name : line).slice(0, 240),
       ...(parsed.quantity && fields.includes("quantity")
         ? { quantity: parsed.quantity.slice(0, 80) }
-        : {}),
-      ...(type === "groceries" && FieldMeals.aisleFor(parsed.name)
-        ? { item_category: FieldMeals.aisleFor(parsed.name) }
         : {}),
     };
   }
@@ -917,27 +914,30 @@ function renderChecklist(root, list) {
     view.store =
       FieldStores.find(householdStores(), view.store)?.name || view.store;
   view.itemCategory ??= "all";
-  const groups = info.groups.filter(
-    ([key]) =>
-      (key !== "store" || fields.includes("store")) &&
-      (key !== "assignee" || fields.includes("assignee")) &&
-      (key !== "due" || fields.includes("due")),
-  );
+  // One name for the category everywhere on this page, the same as in the item form.
+  const categories = itemContext({ category: list.data.category }, list);
+  const groups = info.groups
+    .filter(
+      ([key]) =>
+        (key !== "store" || fields.includes("store")) &&
+        (key !== "assignee" || fields.includes("assignee")) &&
+        (key !== "due" || fields.includes("due")),
+    )
+    .map(([key, label]) => [
+      key,
+      key === "item_category" ? categories.label : label,
+    ]);
   // Until a grouping is chosen, use the first one this list's items can
-  // actually fill, so an uncategorized list is not one "No aisle yet" pile.
+  // actually fill, so a list without categories is not one "Uncategorized" pile.
   if (!view.groupChosen || !groups.some(([key]) => key === view.group))
     view.group =
       (
         groups.find(([key]) =>
-          key === "aisle"
-            ? all.some(
-                (t) => t.data.item_category || FieldMeals.aisleFor(t.data.title),
-              )
-            : key === "store"
-              ? all.some((t) => t.data.store)
-              : key === "item_category"
-                ? false
-                : true,
+          key === "store"
+            ? all.some((t) => t.data.store)
+            : key === "item_category"
+              ? type === "groceries" && all.some((t) => t.data.item_category)
+              : true,
         ) || groups.find(([key]) => key === "none") || groups[0]
       )[0];
   if (
@@ -981,7 +981,7 @@ function renderChecklist(root, list) {
     ["title", "Name A–Z"],
     ["added", "Recently added"],
     ["updated", "Recently changed"],
-    ["item_category", "Item category"],
+    ["item_category", categories.label],
     ...fields
       .filter((f) => !["notes", "images", "link_url", "store"].includes(f))
       .map((f) => [f, listFieldLabels[f]]),
@@ -993,7 +993,7 @@ function renderChecklist(root, list) {
     });
   choose("Sort by", sorts, view.sort, (value) => (view.sort = value));
   choose(
-    "Item category",
+    categories.label,
     itemCategoryFilters(all, view.itemCategory),
     view.itemCategory,
     (v) => (view.itemCategory = v),
@@ -1170,10 +1170,6 @@ function renderChecklist(root, list) {
       const d = item.data;
       if (view.group === "store")
         return view.store ? "" : d.store || "No store";
-      // An uncategorized grocery item is shelved by its name's likely aisle;
-      // this only orders the view and never changes the item.
-      if (view.group === "aisle")
-        return d.item_category || FieldMeals.aisleFor(d.title) || "No aisle yet";
       if (view.group === "item_category")
         return d.item_category || "Uncategorized";
       if (view.group === "assignee")
@@ -1181,20 +1177,21 @@ function renderChecklist(root, list) {
       if (view.group === "due") return dueGroup(d.due);
       return "";
     };
-    const aisles = itemContextProfiles.groceries.choices,
-      dueOrder = ["Overdue", "Today", "Next 7 days", "Later", "No due date"];
-    const groupRank = (name) =>
-      view.group === "aisle"
-        ? name === "No aisle yet"
-          ? "~~"
-          : String(aisles.indexOf(name) + 1 || 50).padStart(2, "0") + name
-        : view.group === "due"
-          ? String(dueOrder.indexOf(name))
-          : ["No store", "Uncategorized"].includes(name)
-            ? "~~"
-            : name === "Unassigned"
-              ? ""
-              : name.toLocaleLowerCase();
+    const dueOrder = ["Overdue", "Today", "Next 7 days", "Later", "No due date"];
+    // Items without the grouped value always come last.
+    const groupOrder = (a, b) => {
+      const last = (name) =>
+          Number(["No store", "Uncategorized", "No due date"].includes(name)),
+        rank = (name) =>
+          view.group === "item_category"
+            ? categories.choices.indexOf(name) + 1 || 50
+            : view.group === "due"
+              ? dueOrder.indexOf(name)
+              : name === "Unassigned"
+                ? 0
+                : 1;
+      return last(a) - last(b) || rank(a) - rank(b) || a.localeCompare(b);
+    };
     visible = matched
       .filter(
         (item) =>
@@ -1203,8 +1200,7 @@ function renderChecklist(root, list) {
       )
       .sort(
         (a, b) =>
-          groupRank(groupOf(a)).localeCompare(groupRank(groupOf(b))) ||
-          compare(a, b),
+          groupOrder(groupOf(a), groupOf(b)) || compare(a, b),
       );
     const checked = matched.filter((t) => t.data.status === "done");
     clear.textContent = `Delete checked (${checked.length})`;
@@ -1276,8 +1272,6 @@ function renderChecklist(root, list) {
         if (fields.includes("quantity") && d.quantity) attrs.push(d.quantity);
         if (fields.includes("store") && store && shown !== "store")
           attrs.push(store);
-        if (type === "groceries" && d.item_category && shown !== "aisle")
-          attrs.push(d.item_category);
         if (fields.includes("price") && d.price)
           attrs.push(formatPrice(d.price, d.currency));
         if (fields.includes("link_url") && safeShoppingLink(d.link_url))

@@ -138,7 +138,7 @@ test(
         .waitFor();
       assert.equal(await panel.getByLabel("Add to").inputValue(), "");
 
-      // Quick add on a grocery list: amount → quantity, a first aisle guess.
+      // Quick add on a grocery list: amount → quantity, and no guessed category.
       await page.evaluate((id) => {
         state.project = id;
         state.page = "tasks";
@@ -151,13 +151,30 @@ test(
       const onions = (await read()).find((r) => r.kind === "task" && r.data.title === "Red onions");
       assert.equal(onions.data.project_id, corner);
       assert.equal(onions.data.quantity, "2");
-      assert.equal(onions.data.item_category, "Produce");
+      assert.equal(onions.data.item_category || "", "");
       assert.equal(await quick.inputValue(), "", "the field is ready for the next item");
       assert.equal(
         (await read()).filter((r) => r.kind === "task" && r.data.title === "Red onions").length,
         1,
       );
+      assert.equal(await page.locator(".store-heading").getByText("Produce", { exact: true }).count(), 0);
+      assert.equal(await page.getByText(/aisle/i).count(), 0);
+      // A category someone chooses groups the list; the rest stay uncategorized.
+      await quick.fill("Oat milk");
+      await quick.press("Enter");
+      await page.locator(".checklist-items").getByText("Oat milk", { exact: true }).waitFor();
+      assert.equal(
+        (await send("task.update", onions.id, { item_category: "Produce" }, onions.revision)).status,
+        200,
+      );
+      await page.evaluate(() => refresh().then(render));
       await page.locator(".store-heading").getByText("Produce", { exact: true }).waitFor();
+      assert.deepEqual(
+        await page.locator(".checklist-items .store-heading h3").allTextContents(),
+        ["Produce", "Uncategorized"],
+      );
+      assert.equal(await page.getByLabel("Group by", { exact: true }).inputValue(), "item_category");
+      assert.equal(await page.getByLabel("Grocery category", { exact: true }).count(), 1);
       // Nothing typed: Add item opens every field instead.
       await page.getByRole("button", { name: "Add item", exact: true }).click();
       await page.getByRole("heading", { name: "New item", exact: true }).waitFor();

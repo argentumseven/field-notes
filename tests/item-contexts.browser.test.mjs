@@ -258,7 +258,7 @@ test("standalone task area changes actually save and category filters scope bulk
     await s.send("task.complete", dairy.id, {}, 1);
     await openList(s.page, s.grocery.data.title);
     await s.page
-      .getByLabel("Item category", { exact: true })
+      .getByLabel("Grocery category", { exact: true })
       .selectOption("value:Produce");
     await s.page.getByLabel("Show", { exact: true }).selectOption("open");
     await s.page
