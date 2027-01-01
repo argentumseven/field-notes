@@ -1,10 +1,22 @@
 # Implementation and validation record
 
-## 0.14.0 hand-set categories, several stores per item, labelled rows — 2027-01-01
+## 0.14.0 hand-set categories, several stores per item, labelled rows — released 2027-01-01
 
-**Prepared, not published.** Android code 34. The public APK still has to be signed
-with the operator's key. Changes on top of 0.13.0, reported from use. Upgrades from
-an installed 0.13.0 are allowed.
+**Published:** [v0.14.0](https://github.com/argentumseven/field-notes/releases/tag/v0.14.0),
+Android code 34, release-signed ARM64 APK, built from the clean source
+`a7f89cf771c198079ebca9cc7f2c8da2044194b5`.
+
+- APK SHA-256: `a91531ec6f317f0fd79916acdecb54ae31a16e740633bc9f282b7de66d7fdc81`,
+  signed with the pinned certificate `7ec150…7c29`.
+- [Publication run](https://github.com/argentumseven/field-notes/actions/runs/53170641117):
+  its first attempt stopped because the tag was not pushed yet; the second verified
+  and published all four files. The public download was fetched again and verified.
+- The operator supplied the signing key for this build. It was kept outside the
+  checkout and deleted from the builder after signing.
+- No Linux bundle was built and no installed server was upgraded here.
+
+Changes on top of 0.13.0, reported from use. Upgrades from an installed 0.13.0 are
+allowed.
 
 - **Categories** are only ever set by a person. Quick add and grouping no longer
   guess one from the item's name, and the word "aisle" is gone. Categories already
