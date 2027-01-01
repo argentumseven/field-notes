@@ -1,6 +1,6 @@
 {
-  "version": "0.13.0",
-  "android_version_code": 33,
+  "version": "0.14.0",
+  "android_version_code": 34,
   "protocol": 1,
   "schema": 2,
   "channel": "development",

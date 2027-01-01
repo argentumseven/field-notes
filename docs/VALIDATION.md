@@ -1,8 +1,10 @@
 # Implementation and validation record
 
-## Lists: hand-set categories, several stores per item, labelled rows — 2027-01-01
+## 0.14.0 hand-set categories, several stores per item, labelled rows — 2027-01-01
 
-Unreleased changes on top of 0.13.0, reported from use.
+**Prepared, not published.** Android code 34. The public APK still has to be signed
+with the operator's key. Changes on top of 0.13.0, reported from use. Upgrades from
+an installed 0.13.0 are allowed.
 
 - **Categories** are only ever set by a person. Quick add and grouping no longer
   guess one from the item's name, and the word "aisle" is gone. Categories already
@@ -21,7 +23,14 @@ Checks (automated, this container):
 - The ARM64 debug APK builds and passes its package checks.
 - The web list and grocery pictures were retaken. The Android pictures were not,
   and still show the 0.13.0 rows.
-- Not run: emulator and physical phone checks, and an installed server upgrade.
+- Repeated at version 0.14.0 with the same results. One recovery test also hit a
+  port already in use and passed when its file was run again.
+- A database written by the 0.13.0 server opened in the 0.14.0 server with the same
+  records, revisions and stores, and then took a second store on an item. A one-off
+  script, not in the suite.
+- The release-type APK builds and passes lint and package checks. That test build
+  used a throwaway key and was deleted.
+- Not run: emulator and physical phone checks, and an installed Docker upgrade.
 
 ## Screenshot refresh for 0.13.0 — 2026-12-29
 
